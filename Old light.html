@@ -1,0 +1,962 @@
+<!DOCTYPE html>
+<!--
+Old light — change history (newest first). Current version: 3.
+
+v3, 2026-12-22: rewritten build.
+  - Rule sets (RULES 1 and 2) so recorded battles keep the rules they were fought under.
+  - Replays: battles recorded as tapes (seed + foe + orders), last battle kept in
+    localStorage, built-in "Claude's battle" with per-order commentary. Deterministic
+    sim maths (det) so replays reproduce exactly across machines.
+  - Gunnery: the combined-speed accuracy limit applies to missiles and null fields too;
+    crews hold back missiles and grapeshot below 0.35 aim.
+  - Formations brake for the pass to 0.2c combined unless told to hold speed (match).
+  - Speed order: slider 0.02-0.40c with -/+ 0.01c steppers (replaces five fixed buttons).
+  - Synchronised orders: with several formations selected, one shared "act at" moment.
+  - Enemy AI brakes for passes and chooses its pass speed; evasions flown at 0.36c.
+
+v2, 2026-12-22: superseded experiment (separate file, no longer kept): accuracy threshold
+  moved from 0.6c to 0.2c, and a first speed slider. Not the direct ancestor of v3.
+
+v1, 2026-12-22: original prototype.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Old light</title>
+<meta name="claude:search" content="A playable prototype of a space fleet battle game where nothing travels faster than light. The player is an admiral commanding three formations of triangle ships, sees every ship where it used to be, and sends orders that take minutes to arrive. Dark burgundy tactical map with time compression, live velocity arrows, slow-motion passes enemy admirals of rising skill, including one that learns, and battle replays with commentary. Also: fleet combat simulator, light-delay tactics, space wargame.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#1d0c17;--panel:#331626;--raise:#4a2238;--ink:#f8ecef;--dim:#cfaebb;--own:#bfe6ff;--foe:#ff7657;--sig:#ffe9a8}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 Saira,"Segoe UI",sans-serif;display:flex;flex-direction:column;overflow:hidden}
+button{font:inherit;font-size:15px;color:var(--ink);background:var(--raise);border:0;border-radius:6px;min-height:44px;padding:4px 12px;cursor:pointer}
+button:hover{background:#603049}
+button[aria-pressed=true]{background:var(--own);color:#1d0c17;font-weight:600}
+button:focus-visible{outline:3px solid var(--sig);outline-offset:1px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:8px 16px;background:var(--panel)}
+h1{font-size:22px;line-height:1.1;margin:0;font-weight:700}
+#clock{font-variant-numeric:tabular-nums;color:var(--dim)}
+#eta{color:var(--sig);flex:1 1 150px}
+.row{display:flex;gap:4px;flex-wrap:wrap}
+#mapbox{position:relative;flex:1 1 0;min-height:200px}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
+#log{position:absolute;left:16px;bottom:10px;margin:0;padding:0;list-style:none;font-size:14px;pointer-events:none;max-width:min(80%,440px);text-shadow:0 1px 3px #1d0c17,0 0 6px #1d0c17}
+#log li.foe{color:var(--foe)}#log li.own{color:var(--own)}#log li.sig{color:var(--sig)}
+#oob{position:absolute;left:12px;top:10px;background:#331626d9;border-radius:6px;padding:6px 10px;pointer-events:none}
+#oob[hidden]{display:none}#oob table{border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+#oob th,#oob td{padding:1px 0 1px 12px;text-align:right;font-weight:500}#oob th:first-child,#oob td:first-child{padding-left:0;text-align:left}
+#oob th{color:var(--dim)}#oob .o{color:var(--own)}#oob .f{color:var(--foe)}#oob .z{opacity:.45}
+#tools{max-width:calc(100% - 20px);position:absolute;right:10px;top:10px;display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+#tools button{background:#4a2238e6}#tools button[aria-pressed=true]{background:var(--own)}
+#card{position:fixed;z-index:5;inset:0;display:grid;place-items:center;padding:12px;overflow:auto;background:#1d0c1799}
+#card[hidden]{display:none}
+#card>div{background:var(--panel);border-radius:10px;padding:20px 24px;max-width:600px}#card h3{margin:18px 0 6px;font-size:18px}#card li{margin-bottom:4px}
+#card h2{font-size:32px;line-height:1.05;margin:0 0 10px}
+#card p{margin:0 0 10px}#card ul{margin:0 0 14px;padding-left:20px}
+#card .row{gap:8px}#advlabel,#replabel{font-weight:600;margin:0 0 4px!important}#card #replabel{margin-top:16px!important}#admiral{margin-bottom:8px}#advice{min-height:3em;color:var(--dim)}#card .go{background:var(--own);color:#1d0c17;font-weight:600}
+</style>
+<header>
+  <h1>Old light</h1>
+  <span id="clock">0:00:00</span>
+  <span id="eta"></span>
+  <div class="row" id="rates" role="group" aria-label="Time compression"></div>
+</header>
+<div id="mapbox">
+  <canvas id="map" aria-label="Tactical map. Click empty space to set a course, click an enemy formation to attack it."></canvas>
+  <ul id="log" aria-live="polite"></ul>
+  <div id="oob"><table><thead><tr><th>Ships left</th><th>Battleships</th><th>Cruisers</th><th>Destroyers</th></tr></thead><tbody></tbody></table></div>
+  <div id="tools">
+    <button id="list" aria-pressed="true">Ship list</button>
+    <button id="cam" aria-pressed="true">Auto camera</button>
+    <button id="slow" aria-pressed="true">Auto slow</button>
+    <button id="best" aria-pressed="true">Best guess</button>
+    <button id="truth" aria-pressed="false">Show the truth</button>
+    <button id="again">New battle</button>
+  </div>
+  <div id="card"><div>
+    <h2 id="ctitle">You are seeing the past</h2>
+    <div id="cbody">
+    <p>You command three formations from the flagship in your main body. Every ship on the map is drawn where its light left it. The minutes beside it, and on the rings, are its distance in light travel, so they are also how old your view is. Arrows show each formation's speed and heading, as you see them now.</p>
+    </div>
+    <p id="advlabel">Enemy admiral</p>
+    <div class="row" id="admiral" role="group" aria-labelledby="advlabel"></div>
+    <p id="advice"></p>
+    <div class="row start"><button class="go" data-sc="even">Even fight</button><button class="go" data-sc="hard">Outnumbered</button><button id="forget" hidden>Reset the learner</button><button id="review" hidden>Look at the map</button></div>
+    <p id="replabel">Watch a replay</p>
+    <div class="row"><button data-rep="claude">Claude's battle (earlier rules)</button><button data-rep="last" id="mine" hidden>Your last battle</button></div>
+    <h3>How to play</h3>
+    <ul>
+      <li>To give an order: pick a formation, choose a target or click the map for a course, set a speed, then press Send. Time stops while you plan.</li>
+      <li>Orders travel at light speed. Solid ships are what you see. Outlined ships are your staff's best guess of where everyone is now or, while you plan, where they will be when the order arrives.</li>
+      <li>With a target, a formation steers by its own eyes, which are fresher than yours. With a course, it goes where you said.</li>
+      <li>To change course a formation swings in place, then burns its engines, drifting on its old path until the new one takes over. Triangles show where bows point, arrows where they are going.</li>
+      <li>The red shading is where an enemy could be by now, or by the time your order arrives.</li>
+      <li>About three minutes before contact a formation commits and holds its course. After that only you can change its run. If the enemy swerves, send a new attack order, or evade.</li>
+      <li>The enemy commits too. Swerve late and they learn of it when there is no time left to answer.</li>
+      <li>Hitting one edge brings your whole formation against a few of their ships. </li>
+      <li>Speed ruins aim. Up to 0.2c combined, gunners are at their best. At 0.4c half the shots miss their mark, and above 0.56c nearly all do. Travel fast, then brake for the fight.</li>
+      <li>With All selected, orders can take effect together, at the moment the last formation receives them.</li>
+    </ul>
+  </div></div>
+</div>
+<style>
+#panel{background:var(--panel);padding:10px 16px 12px;max-height:54%;overflow:auto}
+#groups{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:6px}
+#groups button{text-align:left;padding:8px 10px;line-height:1.3}
+#groups b{display:block;font-size:16px}
+#groups small{display:block;font-size:13px;opacity:.85}
+#groups svg{display:block;width:100%;height:18px;margin:3px 0}
+#orders{display:flex;flex-wrap:wrap;gap:6px 18px;margin-bottom:10px}#orders[hidden],#timing[hidden]{display:none}#speed{width:min(230px,42vw);height:44px;margin:0;accent-color:var(--own)}#speedval{color:var(--ink);font-weight:600;font-size:16px}#orders button{font-size:14px;padding:4px 10px}
+#desk{display:flex;gap:8px 16px;align-items:center;margin-top:6px;flex-wrap:wrap;position:sticky;bottom:-12px;background:var(--panel);padding:6px 0}
+#brief{margin:0;flex:1 1 260px;font-size:15px}#send{background:var(--sig);color:#1d0c17;font-weight:700;padding:4px 22px}
+#panel button:disabled{opacity:.4;cursor:default}
+#orders fieldset{border:0;margin:0;padding:0}
+#orders legend{padding:0 0 3px;font-size:14px;color:var(--dim)}
+@media(max-width:1290px){#orders:not([hidden])~#groups small{display:none}}
+@media(max-width:700px){#oob{top:108px}}
+@media(max-width:600px){#log li:not(:nth-last-child(-n+2)){display:none}#tools{gap:3px}#groups button{padding:6px}#groups b{font-size:14px}#tools button{font-size:13px;padding:2px 8px}#groups{grid-template-columns:repeat(3,minmax(0,1fr))}#groups .all{grid-column:1/-1;text-align:center}#orders button{padding:4px 9px}h1{font-size:19px}}
+</style>
+<div id="panel">
+  <div id="orders" hidden>
+    <fieldset><legend>Course or target</legend><div class="row" id="target"></div></fieldset>
+    <fieldset id="speedset"><legend>Speed up or slow to <output id="speedval" for="speed"></output></legend><div class="row"><button id="slower" aria-label="Slower by 0.01c">−</button><input type="range" id="speed" min="0.02" max="0.40" step="0.01"><button id="faster" aria-label="Faster by 0.01c">+</button></div></fieldset>
+    <fieldset><legend>As you close with a target</legend><div class="row" id="match"></div></fieldset>
+    <fieldset id="timing"><legend>When to act</legend><div class="row" id="sync"></div></fieldset>
+    <fieldset><legend>Pass the target</legend><div class="row" id="pass"></div></fieldset>
+    <fieldset><legend>Formation</legend><div class="row" id="shape"></div></fieldset>
+  </div>
+  <div id="groups"></div>
+  <div id="desk"><p id="brief"></p><div class="row"><button id="cancel">Cancel</button><button id="send">Send order</button></div></div>
+</div>
+
+<script id="simcode">
+// ---------------------------------------------------------------- Simulation
+// Units: seconds, light-seconds, c = 1. No DOM access in this block.
+const ACC = 1e-3;             // main engines, c per second, only along the bow
+const JETS = 1.5e-4;          // manoeuvring thrusters, any direction
+const PIVOT = .08;            // radians per second a formation can swing in place
+const SAMPLE = 4;             // seconds between history samples
+const FUEL = 10;              // total change of velocity available, in c
+const CLASSES = {
+  BB:{name:'battleship', hull:100, sh:60, lance:9, grape:24, nul:50, miss:5, val:4},
+  CA:{name:'cruiser',    hull:55,  sh:36, lance:6, grape:15, nul:30, miss:4, val:2},
+  DD:{name:'destroyer',  hull:26,  sh:16, lance:3.5, grape:8, nul:0, miss:2, val:1}
+};
+const FACING = [1.3, 1, .5, 1];   // shield strength: bow, starboard, stern, port
+const LANCE = 3, GRAPE = 1.5, NULLF = .6, MISSILE = 60;
+const COMMIT = 170;            // seconds before contact when a formation stops correcting its aim
+// Portable sine, cosine, arctangent and hypotenuse (after Sun's fdlibm). Browsers round these
+// differently in the last digit, which would send a recorded battle down another path.
+const det = (() => {
+  const b = new DataView(new ArrayBuffer(8)), hi = x => { b.setFloat64(0,x); return b.getInt32(0); }, lo = x => { b.setFloat64(0,x); return b.getUint32(4); };
+  const words = (h,l) => { b.setInt32(0,h); b.setUint32(4,l); return b.getFloat64(0); };
+  const P1 = 1.57079632673412561417e+00, T1 = 6.07710050650619224932e-11, P2 = 6.07710050630396597660e-11, T2 = 2.02226624879595063154e-21, IP = 6.36619772367581382433e-01;
+  function ksin(x, y, iy) { const z = x*x, v = z*x, r = 8.33333333332248946124e-03+z*(-1.98412698298579493134e-04+z*(2.75573137070700676789e-06+z*(-2.50507602534068634195e-08+z*1.58969099521155010221e-10)));
+    if (Math.abs(x) < 7.450580596923828e-9) return x;
+    return iy ? x-((z*(.5*y-v*r)-y)-v*-1.66666666666666324348e-01) : x+v*(-1.66666666666666324348e-01+z*r); }
+  function kcos(x, y) { const ix = hi(x)&0x7fffffff; if (ix < 0x3e400000) return 1;
+    const z = x*x, r = z*(4.16666666666666019037e-02+z*(-1.38888888888741095749e-03+z*(2.48015872894767294178e-05+z*(-2.75573143513906633035e-07+z*(2.08757232129817482790e-09+z*-1.13596475577881948265e-11)))));
+    if (ix < 0x3fd33333) return 1-(.5*z-(z*r-x*y));
+    const q = ix > 0x3fe90000 ? .28125 : words(ix-0x00200000,0), i = .5*z-q; return (1-q)-(i-(z*r-x*y)); }
+  function reduce(x) {             // x less a multiple of pi/2; fine for the small angles used here
+    const h = hi(x), ix = h&0x7fffffff; let z, w, y0;
+    if (ix < 0x4002d97c) {
+      if (h > 0) { z = x-P1; if (ix !== 0x3ff921fb) w = T1; else { z -= P2; w = T2; } y0 = z-w; return [1, y0, (z-y0)-w]; }
+      z = x+P1; if (ix !== 0x3ff921fb) w = T1; else { z += P2; w = T2; } y0 = z+w; return [-1, y0, (z-y0)+w];
+    }
+    const t = Math.abs(x), n = Math.trunc(t*IP+.5); let r = t-n*P1; w = n*T1; y0 = r-w;
+    const e = ix>>20; if (e-((hi(y0)>>20)&0x7ff) > 16) { const s = r; w = n*P2; r = s-w; w = n*T2-((s-r)-w); y0 = r-w; }
+    const y1 = (r-y0)-w; return h < 0 ? [-n,-y0,-y1] : [n,y0,y1];
+  }
+  const small = x => (hi(x)&0x7fffffff) <= 0x3fe921fb;
+  const sin = x => { if (small(x)) return ksin(x,0,0); const [n,a,c] = reduce(x); switch (n&3) { case 0: return ksin(a,c,1); case 1: return kcos(a,c); case 2: return -ksin(a,c,1); default: return -kcos(a,c); } };
+  const cos = x => { if (small(x)) return kcos(x,0); const [n,a,c] = reduce(x); switch (n&3) { case 0: return kcos(a,c); case 1: return -ksin(a,c,1); case 2: return -kcos(a,c); default: return ksin(a,c,1); } };
+  const HI = [4.63647609000806093515e-01,7.85398163397448278999e-01,9.82793723247329054082e-01,1.57079632679489655800e+00], LO = [2.26987774529616870924e-17,3.06161699786838301793e-17,1.39033110312309984516e-17,6.12323399573676603587e-17];
+  const AT = [3.33333333333329318027e-01,-1.99999999998764832476e-01,1.42857142725034663711e-01,-1.11111104054623557880e-01,9.09088713343650656196e-02,-7.69187620504482999495e-02,6.66107313738753120669e-02,-5.83357013379057348645e-02,4.97687799461593236017e-02,-3.65315727442169155270e-02,1.62858201153657823623e-02];
+  function atan(x) {
+    const h = hi(x), ix = h&0x7fffffff; let id = -1;
+    if (ix >= 0x44100000) return h > 0 ? HI[3]+LO[3] : -HI[3]-LO[3];
+    if (ix < 0x3fdc0000) { if (ix < 0x3e400000) return x; }
+    else { x = Math.abs(x); if (ix < 0x3ff30000) { if (ix < 0x3fe60000) { id = 0; x = (2*x-1)/(2+x); } else { id = 1; x = (x-1)/(x+1); } } else if (ix < 0x40038000) { id = 2; x = (x-1.5)/(1+1.5*x); } else { id = 3; x = -1/x; } }
+    const z = x*x, w = z*z, s1 = z*(AT[0]+w*(AT[2]+w*(AT[4]+w*(AT[6]+w*(AT[8]+w*AT[10]))))), s2 = w*(AT[1]+w*(AT[3]+w*(AT[5]+w*(AT[7]+w*AT[9]))));
+    if (id < 0) return x-x*(s1+s2); const r = HI[id]-((x*(s1+s2)-LO[id])-x); return h < 0 ? -r : r;
+  }
+  function atan2(y, x) {
+    const neg = x < 0 || Object.is(x,-0), low = y < 0 || Object.is(y,-0), PI = 3.1415926535897931160e+00, PL = 1.2246467991473531772e-16;
+    if (y === 0) return neg ? (low ? -PI : PI) : y; if (x === 0) return low ? -PI/2 : PI/2;
+    if (x === 1) return atan(y);
+    const k = ((hi(y)&0x7fffffff)-(hi(x)&0x7fffffff))>>20; let z = k > 60 ? PI/2+.5*PL : neg && k < -60 ? 0 : atan(Math.abs(y/x));
+    if (!neg) return low ? -z : z; return low ? (z-PL)-PI : PI-(z-PL);
+  }
+  function hypot(p, q) { p = Math.abs(p); q = Math.abs(q); const m = Math.max(p,q); if (m === 0) return 0; let s = 0, c = 0; for (const v of [p,q]) { const n = v/m, y = n*n-c, t = s+y; c = (t-s)-y; s = t; } return Math.sqrt(s)*m; }
+  return {sin, cos, atan2, hypot};
+})();
+// Rule sets, so that recorded battles keep the rules they were fought under
+const RULES = {
+  1:{limit:.6, fall:4,   lance:[2,2], grape:15, nul:20},
+  2:{limit:.2, fall:2.5, lance:[5,3], grape:25, nul:40}
+};
+const wrap = a => det.atan2(det.sin(a), det.cos(a));
+
+function slot(shape, i) {         // [forward, right] in light-seconds
+  const k = Math.ceil(i/2), s = i%2 ? 1 : -1;
+  if (shape === 'line')  return [0, s*k*1.1];
+  if (shape === 'wedge') return [1.5-k*.8, s*k*.65];
+  if (i === 0) return [0,0];
+  if (i < 7) { const a = i*Math.PI/3; return [det.cos(a), det.sin(a)]; }
+  const a = (i-7)*Math.PI/5+.3; return [1.9*det.cos(a), 1.9*det.sin(a)];
+}
+
+class Sim {
+  // foe: {skill 0..1, learns, habit: net turns to starboard seen, seen: turns counted}
+  constructor(scenario='even', seed=1, foe={skill:.65}, rules=2) {
+    this.rules = rules; this.R = RULES[rules];
+    this.t = 0; this.touch = 0; this.seed = seed>>>0; this.groups = []; this.missiles = []; this.mail = []; this.sent = [];
+    this.fx = []; this.news = []; this.ids = 0;
+    const main = 'BB BB CA CA CA DD DD DD DD DD', wing = 'BB CA CA CA DD DD DD DD';
+    const hard = scenario === 'hard';
+    const y0 = (this.rnd()-.5)*700;
+    [['Main body',0,main],['Left wing',-110,wing],['Right wing',110,wing]].forEach(([n,y,l]) => this.add(0,n,-1200-(y?0:40),y,0,l));
+    [['Alpha',0,main+(hard?' BB CA DD DD':'')],['Bravo',-110,wing+(hard?' CA DD DD':'')],['Charlie',110,wing+(hard?' CA DD DD':'')]]
+      .forEach(([n,y,l]) => this.add(1,n,1200+(y?0:40),y0+y,Math.PI,l));
+    this.value0 = [0,1].map(s => this.sum(s, () => this.t));
+    this.ai = [null, {next:30, last:{}, near:{}, habit:0, seen:0, first:foe.skill, ...foe}];
+  }
+  rnd() { let a = this.seed = (this.seed+0x6D2B79F5)|0; a = Math.imul(a^a>>>15, 1|a); a = a+Math.imul(a^a>>>7, 61|a)^a; return ((a^a>>>14)>>>0)/4294967296; }
+  add(side,name,x,y,h,list) {
+    const g = {id:this.groups.length, side, name, x, y, h, v:.3, vx:.3*det.cos(h), vy:.3*det.sin(h), f:h, burn:false, face:h, fuel:FUEL, order:{type:'course',h}, speed:.3, pass:0, commit:false, match:this.rules > 1, slow:false, queue:null,
+      ext:false, extAt:-1e4, shapes:[{t:-1e9,s:'globe'}], hist:[]};
+    g.ships = list.split(' ').sort((a,b) => CLASSES[b].val-CLASSES[a].val).map((k,i) => ({id:++this.ids, g, k, c:CLASSES[k], slot:i,
+      hull:CLASSES[k].hull, sh:FACING.map(f => f*CLASSES[k].sh), dead:Infinity, miss:CLASSES[k].miss, grape:5, cl:0, cg:0, cn:0, cm:0}));
+    this.groups.push(g); this.record(g);
+  }
+  record(g) {
+    let hull=0, sh=0, ms=0, n=0;
+    for (const s of g.ships) if (s.dead > this.t) { n++; ms+=s.miss; hull+=s.hull/s.c.hull; sh+=(s.sh[0]+s.sh[1]+s.sh[2]+s.sh[3])/(3.8*s.c.sh); }
+    g.hist.push({t:this.t, x:g.x, y:g.y, vx:g.vx, vy:g.vy, h:g.h, v:g.v, f:g.f, burn:g.burn, burning:g.burning, order:g.order, speed:g.speed, pass:g.pass, commit:g.commit, match:g.match, slow:g.slow, ext:g.ext, extAt:g.extAt, fuel:g.fuel, hull:n?hull/n:0, sh:n?sh/n:0, ms});
+  }
+  // State of a group or missile at a past (or barely future) moment
+  at(o, t) {
+    const H = o.hist, L = H.length-1;
+    let i = Math.floor((t-H[0].t)/SAMPLE);
+    if (i < 0 || i >= L) { const s = H[i<0?0:L], d = t-s.t; return {...s, x:s.x+det.cos(s.h)*s.v*d, y:s.y+det.sin(s.h)*s.v*d}; }
+    const a = H[i], b = H[i+1], f = (t-a.t)/(b.t-a.t);
+    const s = {...a, x:a.x+(b.x-a.x)*f, y:a.y+(b.y-a.y)*f};
+    if (a.vx !== undefined) { s.vx = a.vx+(b.vx-a.vx)*f; s.vy = a.vy+(b.vy-a.vy)*f; s.v = det.hypot(s.vx,s.vy); if (s.v > 1e-6) s.h = det.atan2(s.vy,s.vx); s.f = a.f+wrap(b.f-a.f)*f; }
+    return s;
+  }
+  // What an observer at (x,y,t) sees: find when the light now arriving left the object
+  see(o, x, y, t=this.t) {
+    let lo = 0, hi = 1, s;
+    const late = d => { s = this.at(o, t-d); return det.hypot(s.x-x, s.y-y) - d; };
+    while (late(hi) > 0) hi *= 2;
+    for (let i=0;i<26;i++) { const m = (lo+hi)/2; late(m) > 0 ? lo = m : hi = m; }
+    s = this.at(o, t-hi); s.age = hi; s.t = t-hi; return s;
+  }
+  alive(g, t=this.t) { let n=0; for (const s of g.ships) if (s.dead > t) n++; return n; }
+  value(g, t=this.t) { let n=0; for (const s of g.ships) if (s.dead > t) n+=s.c.val; return n; }
+  sum(side, when) { return this.groups.reduce((n,g) => g.side===side ? n+this.value(g, when(g)) : n, 0); }
+  flag(side) { return this.groups.find(g => g.side===side && this.alive(g)); }
+  offset(g, s, t) {
+    let i = g.shapes.length-1; while (i && g.shapes[i].t > t) i--;
+    const b = slot(g.shapes[i].s, s.slot); if (!i) return b;
+    const a = slot(g.shapes[i-1].s, s.slot), f = Math.min(1,(t-g.shapes[i].t)/90);
+    return [a[0]+(b[0]-a[0])*f, a[1]+(b[1]-a[1])*f];
+  }
+  shipPos(g, s, st, t) {
+    const [f,r] = this.offset(g,s,t), c = det.cos(st.f), n = det.sin(st.f);
+    return [st.x+c*f-n*r, st.y+n*f+c*r];
+  }
+  // Orders leave the flagship as an expanding shell of light
+  send(side, gid, change) {
+    const f = this.flag(side); if (!f) return 0;
+    const m = {id:++this.ids, side, gid, change, x:f.x, y:f.y, t:this.t}; this.mail.push(m); if (!side) this.sent.push(m); return m.id;
+  }
+  deliver() {
+    this.mail = this.mail.filter(m => {
+      const g = this.groups[m.gid];
+      if (det.hypot(g.x-m.x, g.y-m.y) > this.t-m.t) return true;
+      m.got = this.t; if (!this.alive(g)) return false;
+      this.receive(g, m);
+      this.report(g.side, 'ack', g, {mail:m.id}); return false;
+    });
+  }
+  // An order can name a moment to act, so that several formations move together
+  receive(g, m) {
+    if (g.queue) { g.queue.dropped = this.t; g.queue = null; }      // the latest order replaces one still waiting
+    if (m.change.at > this.t) g.queue = m; else this.apply(g, m.change);
+  }
+  due(g) { if (g.queue && this.t >= g.queue.change.at) { const m = g.queue; g.queue = null; this.apply(g, m.change); } }
+  // Share of shots that find their mark at a given combined speed
+  aim(v) { return v <= this.R.limit ? 1 : Math.max(.1, 1-(v-this.R.limit)*this.R.fall); }
+  apply(g, c) {
+    if (c.order) { g.order = {...c.order}; g.ext = false; }
+    if (c.order || c.pass !== undefined || c.speed) g.commit = false;   // any new order means aim again
+    if (c.speed) g.speed = c.speed;
+    if (c.match !== undefined) g.match = c.match;
+    if (c.order || c.speed || c.match !== undefined) g.slow = false;
+    if (c.pass !== undefined) g.pass = c.pass;
+    if (c.shape && g.shapes[g.shapes.length-1].s !== c.shape) g.shapes.push({t:this.t, s:c.shape});
+  }
+  // Staff estimate, from the flagship's picture only: where will this formation be when an order
+  // sent now reaches it, and where would the drafted change take it? Enemies are assumed to hold course.
+  forecast(seen, gid, flag, t0, draft, until, act) {   // act: the moment a synchronised order takes effect
+      // with until: just run its known orders to that moment
+    const S = Object.create(Sim.prototype), me = seen[gid];
+    S.t = Math.floor(me.t); S.rules = this.rules; S.R = this.R; S.news = []; S.report = () => {};
+    S.see = (e, x, y, t=S.t) => {   // everything holds a straight line here, so the light delay solves exactly
+      const p = e.hist[0], a = t-p.t, rx = p.x+p.vx*a-x, ry = p.y+p.vy*a-y, A = 1-p.vx*p.vx-p.vy*p.vy, B = rx*p.vx+ry*p.vy, C = rx*rx+ry*ry, d = (-B+Math.sqrt(B*B+A*C))/A;
+      return {...p, x:rx+x-p.vx*d, y:ry+y-p.vy*d, age:d, t:t-d};
+    };
+    S.groups = seen.map((p,i) => ({id:i, side:p.g.side, x:p.x, y:p.y, vx:p.vx, vy:p.vy, h:p.h, v:p.v,
+      hist:[{t:p.t, x:p.x, y:p.y, h:p.h, v:p.v, vx:p.vx, vy:p.vy}], ships:p.g.ships.filter(s => s.dead > p.t).map(() => ({dead:Infinity}))}));
+    const g = S.groups[gid]; Object.assign(g, {f:me.f, burn:me.burn, burning:me.burning, face:null, fuel:me.fuel, order:me.order, speed:me.speed, pass:me.pass, commit:me.commit, match:me.match, slow:me.slow, queue:null, ext:me.ext, extAt:me.extAt, shapes:[{t:-1e9,s:'globe'}], told:1e12});
+    const due = this.sent.filter(m => m.gid === gid && !(Math.max(m.got, m.change.at||0) <= me.t || m.dropped <= me.t));
+    const step = () => { S.t++; while (due.length && det.hypot(g.x-due[0].x, g.y-due[0].y) <= S.t-due[0].t) S.receive(g, {...due.shift()}); S.due(g); S.steer(g); g.x += g.vx; g.y += g.vy; };
+    let n = 0;
+    if (until !== undefined) { while (S.t < until && n++ < 12000) step(); return {x:g.x, y:g.y, vx:g.vx, vy:g.vy, h:g.h, v:g.v, f:g.f, burn:false, at:t0}; }
+    const near = me.age < .01;
+    if (!near) while (n++ < 9000 && !(S.t > t0 && det.hypot(g.x-flag.x, g.y-flag.y) <= S.t-t0)) step();
+    const w0 = near ? 0 : S.t-t0; let back = w0; for (let i=0;i<40;i++) back = w0+det.hypot(flag.x+flag.vx*back-g.x, flag.y+flag.vy*back-g.y);
+    if (act) while (S.t < act && n++ < 20000) step();
+    const out = {wait:w0, act:act ? Math.max(0, act-t0) : w0, close:null, x:g.x, y:g.y, vx:g.vx, vy:g.vy, h:g.h, v:g.v, f:g.f, burn:false, path:[[g.x,g.y]], at:t0, meet:null};
+    out.back = near ? 0 : back;
+    if (draft) {
+      S.apply(g, draft); const o = g.order, e = o.type === 'attack' ? seen[o.target] : null; let best = 1e9;
+      for (let i=1;i<=9000;i++) {
+        step(); if (i%30 === 0) out.path.push([g.x,g.y]);
+        if (e) { const a = S.t-e.t, d = det.hypot(e.x+e.vx*a-g.x, e.y+e.vy*a-g.y); if (d < best) best = d; if (best < 14 && d > best) { out.meet = S.t-t0; out.close = det.hypot(e.vx-g.vx, e.vy-g.vy); break; } }
+        else if (o.type === 'point' && g.order.type === 'course') { out.meet = S.t-t0; break; }
+        else if (o.type === 'course' && i > 900) break;
+      }
+      out.path.push([g.x,g.y]);
+    }
+    return out;
+  }
+  report(side, kind, g, more) { this.news.push({t:this.t, x:g.x, y:g.y, side, kind, g, ...more}); }
+  steer(g) {
+    const o = g.order; let want = g.h, speed = g.speed;
+    if (o.type === 'course') want = o.h;
+    else if (o.type === 'point') {
+      const dx = o.x-g.x, dy = o.y-g.y;
+      if (det.hypot(dx,dy) < 35) g.order = {type:'course', h:g.h}; else want = det.atan2(dy,dx);
+    } else {
+      const e = this.groups[o.target], p = this.see(e, g.x, g.y);
+      if (!this.alive(e, p.t)) g.order = {type:'course', h:g.h};
+      else {
+        const vx = det.cos(p.h)*p.v, vy = det.sin(p.h)*p.v;
+        const rx = p.x+vx*p.age-g.x, ry = p.y+vy*p.age-g.y, d = det.hypot(rx,ry);
+        const cx = vx-det.cos(g.h)*g.v, cy = vy-det.sin(g.h)*g.v, opening = rx*cx+ry*cy > 0;
+        const off = Math.abs(wrap(det.atan2(ry,rx)-g.h));
+        // After a pass, run straight to open the range, then come about once
+        if (!g.ext && d < 40 && opening && this.t-g.extAt > 150) { g.commit = false; g.ext = true; g.extAt = this.t; }
+        if (g.ext && (d > 90 || this.t-g.extAt > 200)) g.ext = false;
+        // Brake so that the two sides meet at no more than the speed gunners can handle
+        let run = g.speed;
+        if (g.match && Math.abs(g.pass) < 3) {
+          const er = -(rx*vx+ry*vy)/(d||1), lim = this.R.limit, s = Math.min(g.speed, er < 0 ? lim-er : Math.max(.05, Math.min(lim/2, lim-er)));
+          if (!g.slow && !opening && d < Math.abs(g.v-s)/ACC*det.hypot(cx,cy)*.8+60) g.slow = true;
+          if (g.slow && d > 260) g.slow = false;
+          if (g.slow) run = s;
+        }
+        speed = run;
+        if (!g.ext) speed = opening && off < .8 ? Math.min(.42, run*1.3) : run;
+        if (!g.ext) {
+          const s = Math.max(.03,speed), A = vx*vx+vy*vy-s*s, B = rx*vx+ry*vy, C = rx*rx+ry*ry, D = B*B-A*C;
+          let T = d/s;
+          if (Math.abs(A) < 1e-9) { if (B < 0) T = -C/(2*B); }
+          else if (D >= 0) { const q = Math.sqrt(D), c = [(-B-q)/A, (-B+q)/A].filter(z => z > 0); if (c.length) T = Math.min(...c); }
+          T = Math.min(T, 4*d/s);
+          let ax = rx+vx*T, ay = ry+vy*T; const l = det.hypot(ax,ay)||1;
+          const ox = -ay/l*g.pass*3.8, oy = ax/l*g.pass*3.8;
+          const aim = det.atan2(ay+oy, ax+ox), cc = cx*cx+cy*cy, tc = -(rx*cx+ry*cy)/(cc+1e-9);
+          if (opening) g.commit = false;
+          else if (!g.commit && tc < COMMIT && det.hypot(speed*det.cos(aim)-g.vx, speed*det.sin(aim)-g.vy) < .003) { g.commit = true; if (this.t-(g.told||-1e9) > 900) { g.told = this.t; this.report(g.side, 'commit', g); } }
+          if (g.commit) speed = g.v; else want = aim;     // once committed, only the admiral can change the run
+        }
+      }
+    }
+    this.fly(g, speed*det.cos(want)-g.vx, speed*det.sin(want)-g.vy);
+  }
+  // Swing the whole formation in place, then burn. It keeps drifting on its old course meanwhile.
+  fly(g, dx, dy) {
+    const need = det.hypot(dx,dy), dry = g.fuel <= 0;
+    if (dry || need < .0015) g.burning = false; else if (need > .012) g.burning = true;
+    if (this.t%6 === g.id) {       // when not burning, keep the strongest shields towards the nearest enemy
+      let bd = 120; g.face = null;
+      for (const e of this.groups) if (e.side !== g.side && det.hypot(e.x-g.x, e.y-g.y) < 170) { const p = this.see(e,g.x,g.y), d = det.hypot(p.x-g.x,p.y-g.y); if (d < bd && this.alive(e,p.t)) { bd = d; g.face = det.atan2(p.y+p.vy*p.age-g.y, p.x+p.vx*p.age-g.x); } }
+    }
+    const to = g.burning ? det.atan2(dy,dx) : g.face ?? g.h, turn = wrap(to-g.f);
+    g.f = wrap(g.f+Math.max(-PIVOT, Math.min(PIVOT, turn)));
+    g.burn = g.burning && Math.abs(turn) < .2;
+    if (!dry && need > 0) {
+      const a = Math.min(need, g.burn ? ACC : JETS); g.vx += dx/need*a; g.vy += dy/need*a; g.fuel = Math.max(0, g.fuel-a);
+      g.v = det.hypot(g.vx,g.vy); if (g.v > 1e-6) g.h = det.atan2(g.vy,g.vx);
+    }
+  }
+  hit(s, dmg, from, direct) {
+    if (s.dead <= this.t) return;
+    const a = wrap(det.atan2(from[1]-s.p[1], from[0]-s.p[0])-s.g.f);
+    const f = Math.abs(a) < .8 ? 0 : Math.abs(a) > 2.35 ? 2 : a > 0 ? 1 : 3;
+    if (!direct) { const x = Math.min(s.sh[f], dmg); s.sh[f] -= x; dmg -= x; }
+    s.hull -= dmg;
+    if (s.hull <= 0) {
+      s.dead = this.t; this.fx.push({t:this.t, x:s.p[0], y:s.p[1], k:'boom', a:s});
+      this.report(s.g.side, 'lost', s.g, {ship:s});
+    }
+  }
+  fight() {
+    const near = new Set();
+    for (const a of this.groups) for (const b of this.groups)
+      if (!a.side && b.side && det.hypot(a.x-b.x, a.y-b.y) < MISSILE+8 && this.alive(a) && this.alive(b)) { near.add(a); near.add(b); if (det.hypot(a.x-b.x, a.y-b.y) < 15) this.touch = this.t; }
+    for (const g of new Set([...near, ...this.missiles.map(m => m.to.g)])) for (const s of g.ships) s.p = this.shipPos(g, s, g, this.t);
+    // missiles
+    this.missiles = this.missiles.filter(m => {
+      const s = m.to, dx = s.p[0]-m.x, dy = s.p[1]-m.y, d = det.hypot(dx,dy);
+      if (s.dead <= this.t || this.t-m.t0 > 150) { m.end = this.t; return false; }
+      if (d < .8) {
+        m.end = this.t; const pd = Math.min(.75, .3+.035*this.alive(s.g));
+        const ok = this.rules > 1 ? this.rnd() < (1-pd)*m.aim : this.rnd() > pd; this.fx.push({t:this.t, x:s.p[0], y:s.p[1], k:ok?'hit':'pop', a:s});
+        if (ok) this.hit(s, 26, [m.x,m.y]); return false;
+      }
+      m.h = det.atan2(dy,dx); m.x += dx/d*.75; m.y += dy/d*.75;
+      if (this.t-m.hist[m.hist.length-1].t >= SAMPLE) m.hist.push({t:this.t,x:m.x,y:m.y,h:m.h,v:.75});
+      return true;
+    });
+    const shots = [], drill = [0,1].map(i => this.ai[i] ? this.tactics(this.ai[i].skill).gun : 1);   // crews are as good as their admiral
+    for (const g of near) for (const s of g.ships) {
+      if (s.dead <= this.t) continue;
+      let best = null, bd = 1e9;
+      for (const e of near) if (e.side !== g.side) for (const q of e.ships) if (q.dead > this.t) {
+        const d = det.hypot(q.p[0]-s.p[0], q.p[1]-s.p[1]); if (d < bd) { bd = d; best = q; } }
+      if (!best) continue;
+      const e = best.g, vx = det.cos(e.h)*e.v-det.cos(g.h)*g.v, vy = det.sin(e.h)*e.v-det.sin(g.h)*g.v, vr = det.hypot(vx,vy);
+      const aim = this.aim(vr), save = this.rules > 1 && aim < .35, hurt = s.hull < s.c.hull*.4 ? .5 : 1, t = this.t;
+      const closing = (e.x-g.x)*vx+(e.y-g.y)*vy < 0;
+      if (bd < MISSILE && bd > 15 && closing && s.miss && !save && t > s.cm) {
+        s.miss--; s.cm = t+200+this.rnd()*60;
+        const pool = e.ships.filter(q => q.dead > t), to = pool[Math.floor(this.rnd()*pool.length)];
+        this.missiles.push({x:s.p[0], y:s.p[1], h:g.h, to, aim, side:g.side, t0:t, end:Infinity, hist:[{t,x:s.p[0],y:s.p[1],h:g.h,v:.75}]});
+        this.fired = this.fired||[]; this.fired.push(this.missiles[this.missiles.length-1]);
+      }
+      if (bd < NULLF && s.c.nul && t > s.cn) { s.cn = t+this.R.nul; if (this.rnd() < (this.rules > 1 ? .6*aim : .6)) shots.push([best,s.c.nul*hurt,s,true]); this.fx.push({t,x:s.p[0],y:s.p[1],k:'null',a:s,b:best}); }
+      if (bd < GRAPE && s.grape && !save && t > s.cg) { s.cg = t+this.R.grape; s.grape--; shots.push([best,s.c.grape*hurt*drill[g.side]*(.4+.6*aim)*(1.2-bd/GRAPE*.6),s]); this.fx.push({t,x:s.p[0],y:s.p[1],k:'grape',a:s,b:best}); }
+      if (bd < LANCE && t > s.cl) { s.cl = t+this.R.lance[0]+this.rnd()*this.R.lance[1]; const ok = this.rnd() < aim*(1-bd/4.5)*drill[g.side];
+        if (ok) shots.push([best,s.c.lance*hurt,s]); this.fx.push({t,x:s.p[0],y:s.p[1],k:'lance',a:s,b:best,ok}); }
+    }
+    for (const [q,d,s,direct] of shots) this.hit(q, d, s.p, direct);
+  }
+  // The computer admiral works only from what its own flagship can see
+  // Tactics unlocked by skill; each value is a probability or a switch
+  tactics(s) {
+    const up = (a,b) => Math.max(0, Math.min(1, (s-a)/(b-a)));
+    return {mass:s >= .5, edge:up(.1,.4), poor:.9-.85*up(.1,.8), feint:up(.25,.65)*.85, evade:up(.4,.65)*.28, reaim:up(.15,.85)*.95, decline:s > .75, read:s > .7, wait:60-48*up(.1,.6), gun:.6+.55*s, speed:s < .2 ? .2 : .3, match:s >= .2, ...this.tune};
+  }
+  think(side) {
+    const B = this.ai[side], f = this.flag(side); if (!B || !f || this.t < B.next) return;
+    const K = this.tactics(B.skill); B.next = this.t+K.wait;
+    const foes = this.groups.filter(g => g.side!==side).map(g => ({g, p:this.see(g,f.x,f.y)})).filter(o => this.value(o.g,o.p.t));
+    const mine = this.groups.filter(g => g.side===side).map(g => ({g, p:this.see(g,f.x,f.y)})).filter(o => this.value(o.g,o.p.t));
+    if (!foes.length) return;
+    this.study(B, mine, foes);
+    const now = o => [o.p.x+det.cos(o.p.h)*o.p.v*o.p.age, o.p.y+det.sin(o.p.h)*o.p.v*o.p.age];
+    const gap = (a,b) => { const p = now(a), q = now(b); return det.hypot(p[0]-q[0], p[1]-q[1]); };
+    let pick = null, bs = 1e9;
+    for (const e of foes) {
+      let w = mine.reduce((n,m) => n+gap(m,e), 0)/mine.length + this.value(e.g,e.p.t)*14;
+      if (B.target === e.g.id) w -= 160;
+      if (w < bs) { bs = w; pick = e; }
+    }
+    B.target = pick.g.id;
+    for (const m of mine) {
+      // only a capable admiral masses the fleet on one target
+      let e = K.mass ? pick : [...foes].sort((a,b) => gap(m,a)-gap(m,b))[0]; const d = gap(m,e);
+      for (const o of foes) if (gap(m,o) < 140 && gap(m,o) < d*.5) e = o;
+      const L = B.last[m.g.id] = B.last[m.g.id]||{}, p = now(m), q = now(e);
+      const vx = det.cos(e.p.h)*e.p.v-det.cos(m.p.h)*m.p.v, vy = det.sin(e.p.h)*e.p.v-det.sin(m.p.h)*m.p.v;
+      const T = -((q[0]-p[0])*vx+(q[1]-p[1])*vy)/(vx*vx+vy*vy+1e-9);
+      let again = false;
+      if (T > 420 || T < 0) { if (L.phase !== 0) { L.phase = 0; L.pass = this.rnd() < K.edge ? (this.rnd() < .5 ? 1 : -1) : 0; L.shape = this.rnd() < K.poor ? (this.rnd() < .5 ? 'line' : 'wedge') : 'globe'; L.feint = 100+this.rnd()*(K.read ? 60 : 150); } }
+      else {
+        if (L.phase === 0) { L.phase = 1; L.seenH = e.p.h; }
+        // the feint: swerve to another edge, or clean out of reach, at a moment it hopes you see too late
+        if (L.phase === 1 && T-m.p.age < L.feint) { L.phase = 2; const z = this.rnd();
+          if (K.decline && this.value(m.g,m.p.t) < .45*this.value(e.g,e.p.t)) L.pass = this.rnd() < .5 ? 3 : -3;          // declines a bad fight
+          else if (K.read && B.seen >= 3 && Math.abs(B.habit) > .4*B.seen && this.rnd() < .6) L.pass = B.habit > 0 ? -1 : 1;  // aims where you usually swerve
+          else if (z < K.feint) L.pass = this.rnd() < K.evade ? (this.rnd() < .5 ? 3 : -3) : L.pass > 0 ? -1 : L.pass < 0 ? 1 : this.rnd() < .5 ? 1 : -1; }
+        if (Math.abs(wrap(e.p.h-L.seenH)) > .05) { L.seenH = e.p.h; again = this.rnd() < K.reaim; }
+      }
+      const key = [e.g.id,L.pass,L.shape].join();
+      if (key !== L.key || again) { L.key = key; this.send(side, m.g.id, {order:{type:'attack',target:e.g.id}, pass:L.pass, shape:L.shape, ...(this.rules > 1 ? {speed:Math.abs(L.pass) > 2 ? .36 : K.speed, match:K.match} : {speed:.3})}); }
+    }
+  }
+  // What the enemy admiral takes from each pass it has watched
+  study(B, mine, foes) {
+    for (const e of foes) for (const m of mine) {
+      const k = m.g.id+'-'+e.g.id, d = det.hypot(m.p.x-e.p.x, m.p.y-e.p.y), N = B.near[k];
+      if (d < 200 && !N) B.near[k] = {h:null, d, turn:0};
+      else if (N) {
+        if (d < N.d) { N.d = d; if (d < 90) { if (N.h !== null) N.turn += wrap(e.p.h-N.h); N.h = e.p.h; } }
+        if (d > 210 || (d > 60 && N.d < 30)) { if (N.d < 30 && Math.abs(N.turn) > .025) { B.habit += Math.sign(N.turn); B.seen++; }
+          if (N.d < 30 && B.learns) B.skill = Math.min(1, B.first+.16, B.skill+.02); delete B.near[k]; }
+      }
+    }
+  }
+  step() {
+    this.t += 1;
+    this.deliver(); for (const g of this.groups) this.due(g);
+    this.think(0); this.think(1);
+    for (const g of this.groups) {
+      if (this.alive(g)) this.steer(g);
+      g.x += det.cos(g.h)*g.v; g.y += det.sin(g.h)*g.v;
+      if (this.t%20 === 0) for (const s of g.ships) if (s.dead > this.t) for (let i=0;i<4;i++) s.sh[i] = Math.min(FACING[i]*s.c.sh, s.sh[i]+FACING[i]*s.c.sh/45);
+    }
+    this.fight();
+    if (this.t%SAMPLE === 0) for (const g of this.groups) if (g.hist[g.hist.length-1].t < this.t) this.record(g);
+  }
+  spent(side) {                 // no fuel left to turn and nobody close
+    const live = this.groups.filter(g => this.alive(g)), mine = live.filter(g => g.side === side), foe = live.filter(g => g.side !== side);
+    const gap = Math.min(...mine.flatMap(a => foe.map(b => det.hypot(a.x-b.x,a.y-b.y))));
+    return this.t-this.touch > 9000 || gap > 5000 || (gap > 300 && mine.every(g => g.fuel < .3));   // or the fleets have lost each other
+  }
+  // Outcome as known on the bridge of one side's flagship
+  outcome(side) {
+    const f = this.flag(side); if (!f) return 'lost';
+    const left = s => this.sum(s, g => this.see(g,f.x,f.y).t)/this.value0[s];
+    return left(1-side) <= .25 ? 'won' : left(side) <= .25 ? 'lost' : this.spent(side) ? 'draw' : null;
+  }
+}
+</script>
+
+<script>
+{
+// A battle played by hand by Claude, seeing only the flagship's picture: start conditions, orders, and the reason for each
+const CLAUDES = {"rules": 1, "scenario": "even", "seed": 2026, "foe": {"skill": 0.65}, "orders": [
+  {"t": 30, "o": [[0, {"order": {"type": "attack", "target": 5}, "pass": 1}], [1, {"order": {"type": "attack", "target": 5}, "pass": 1}], [2, {"order": {"type": "attack", "target": 5}, "pass": 1}]], "why": "Three on one. Everyone goes for Charlie, the weaker formation on their southern flank, and passes on its outer edge so Alpha and Bravo are out of reach."}, 
+  {"t": 4190, "o": [[0, {"order": {"type": "attack", "target": 5}, "pass": 0}]], "why": "The wings are half a minute away from me and nearly on top of Charlie, so a new order could barely change their run. I leave them alone. The main body obeys at once: straight through Charlie, to finish what the wings leave."}, 
+  {"t": 4520, "o": [[0, {"order": {"type": "attack", "target": 3}, "pass": 1}], [1, {"order": {"type": "attack", "target": 3}, "pass": -1}], [2, {"order": {"type": "attack", "target": 3}, "pass": -1}]], "why": "Everyone is braking to come round again. Alpha is their strongest formation, but it is well ahead of the other two. All three of us go for it before help arrives: main body down one edge, both wings down the other."}, 
+  {"t": 5000, "o": [[0, {"order": {"type": "attack", "target": 3}, "pass": 0}]], "why": "Alpha has just swerved, seen 39 seconds late. The left wing is in it already and is taking losses. I re-aim the main body straight at Alpha."}, 
+  {"t": 5200, "o": [[0, {"order": {"type": "course", "h": 2.7}, "speed": 0.3}], [2, {"order": {"type": "course", "h": 2.7}, "speed": 0.3}], [1, {"order": {"type": "course", "h": -2.79}, "speed": 0.36}]], "why": "That pass went badly. I spread out, they swerved, and most of my guns never came in range. The left wing is down to one crippled battleship, so I send it out of the fight. The other two break away together to regroup and make them chase."}, 
+  {"t": 5600, "o": [[2, {"speed": 0.15}]], "why": "It worked: they are all turning to chase, with Alpha out in front again. The right wing is 44 light-seconds ahead of me, which is too far to fight together, so it slows down and lets me catch up. Shields recharge meanwhile."}, 
+  {"t": 6200, "o": [[0, {"order": {"type": "attack", "target": 3}, "pass": 0, "speed": 0.3}], [2, {"order": {"type": "attack", "target": 3}, "pass": 0, "speed": 0.3}]], "why": "This is the moment I wanted. My two formations are together with full shields, and Alpha has chased a hundred light-seconds ahead of its friends. Both of us turn on it."}, 
+  {"t": 6600, "o": [[0, {"order": {"type": "attack", "target": 3}, "pass": 0, "speed": 0.36}], [2, {"speed": 0.05}]], "why": "Alpha was so busy chasing the left wing that it flew right across our bows. It has only now turned to face us. The right wing would get there three minutes before me, so I speed up and tell it to slow down."}, 
+  {"t": 6950, "o": [[2, {"order": {"type": "attack", "target": 3}, "pass": 0, "speed": 0.3}], [0, {"speed": 0.3}]], "why": "The right wing got the better of Alpha: two cruisers for one destroyer. Bravo and Charlie are still chasing my crippled left wing the other way. I keep both formations on Alpha while it is alone, and bring the right wing back up to speed."}, 
+  {"t": 7650, "o": [[1, {"order": {"type": "attack", "target": 4}, "pass": 0, "speed": 0.3}]], "why": "Charlie strayed across my guns and is gone. I call back the left wing: its shields have recovered, and as a decoy it has earned its keep. It is eight light-minutes away, so this is an order for a quarter of an hour from now."}, 
+  {"t": 7950, "o": [[0, {"order": {"type": "attack", "target": 3}, "pass": 0, "speed": 0.2}], [2, {"order": {"type": "attack", "target": 4}, "pass": 0, "speed": 0.3}]], "why": "Alpha slipped past my edge and nobody scored. At this range I need to turn tighter, not fly faster, so the main body slows to 0.2c. The right wing is over three light-minutes away with Bravo beside it, so that is its target now."}, 
+  {"t": 9150, "o": [[0, {"order": {"type": "attack", "target": 3}, "pass": 0, "speed": 0.1}]], "why": "We keep flashing past each other with only seconds in range. I have the better ships here, so I slow right down to 0.1c. A slower pass means more shots, and my shields can take it."}, 
+  {"t": 10150, "o": [[2, {"order": {"type": "attack", "target": 3}, "pass": 0, "speed": 0.3}]], "why": "The right wing has broken half of what was left of Bravo, and that pass has carried it back towards me. Alpha is down to two battleships and a destroyer, so I bring the wing over to make it two against one."}, 
+  {"t": 12800, "o": [[0, {"order": {"type": "attack", "target": 4}, "pass": 0, "speed": 0.2}], [2, {"order": {"type": "attack", "target": 4}, "pass": 0, "speed": 0.2}]], "why": "Alpha has flown clear and needs time to come back. Bravo, with three ships left, is right here between me and the returning left wing. Everyone goes for Bravo. One more solid pass should break them."}, 
+  {"t": 13700, "o": [[0, {"order": {"type": "attack", "target": 3}, "pass": 0, "speed": 0.15}], [2, {"order": {"type": "attack", "target": 3}, "pass": 0, "speed": 0.15}], [1, {"order": {"type": "attack", "target": 3}, "pass": 0, "speed": 0.2}]], "why": "It didn't. Bravo got through almost untouched. But Alpha has come back into the middle of all three of my formations, moving slowly. New target: Alpha, everyone, at low speed."}], "who": "I"};
+const $ = id => document.getElementById(id), cv = $('map'), cx = cv.getContext('2d');
+const OWN = '#bfe6ff', FOE = '#ff7657', SIG = '#ffe9a8', FONT = 'Saira,"Segoe UI",sans-serif';
+let sim, sel, rate, pre, auto = true, autoSlow = true, truth = false, over, frac, view, seen, feed, intents, slowFor, etaT, missiles, alarm = {}, alarmTill = 0, draft = {}, plans = {}, planAt = -1e9, held = 0, proj = {}, guessing = true;
+let W = 800, H = 500, dpr = 1;
+const cam = {x:0, y:0, s:.4};
+const RATES = [[0,'Pause'],[20,'20×'],[60,'60×'],[240,'240×']];
+const stars = Array.from({length:150}, (_,i) => [(i*.6180339)%1, (i*.7548776)%1, i%7?1:1.8]);
+const mmss = s => { s = Math.round(s); return s < 90 ? s+' s' : s < 5400 ? Math.round(s/60)+' min' : (s/3600).toFixed(1)+' h'; };
+const hms = t => { t = Math.floor(t); return [t/3600|0, String((t/60|0)%60).padStart(2,'0'), String(t%60).padStart(2,'0')].join(':'); };
+
+const ADMIRALS = [
+  ['Rigid', .1, 'Charges the nearest target too fast to aim well, in clumsy formations, and never adjusts.'],
+  ['Drilled', .4, 'Picks an edge, and sometimes swerves or answers your swerves. Average gunners.'],
+  ['Cunning', .65, 'Masses the fleet on one of your formations, swerves late and usually answers yours.'],
+  ['Veteran', 1, 'Times swerves tightly, declines bad fights, aims where you tend to turn, and has the better gunners.'],
+  ['Learning', 0, '']];
+const LEVEL = s => s < .2 ? 0 : s < .5 ? 1 : s < .8 ? 2 : 3, FRESH = () => ({skill:.1, habit:0, seen:0, fought:0});
+let adm = 4, war = FRESH(), told = 0;
+try { const w = JSON.parse(localStorage.getItem('oldlight-war')); if (w && w.skill >= 0) war = w; } catch {}
+function keep() { try { localStorage.setItem('oldlight-war', JSON.stringify(war)); } catch {} }
+function advise() {
+  $('advice').textContent = adm < 4 ? ADMIRALS[adm][2] : war.fought ? `Has fought you ${war.fought} time${war.fought > 1 ? 's' : ''} and is now ${ADMIRALS[LEVEL(war.skill)][0].toLowerCase()}. Improves with every pass and remembers which way you turn.`
+    : 'Starts rigid, improves with every pass, and carries it all into the next battle.';
+  $('forget').hidden = adm < 4 || !war.fought;
+}
+let together = true, show = null, tape = null;     // battle being replayed; battle being recorded
+function lastTape() { try { return JSON.parse(localStorage.getItem('oldlight-last')); } catch { return null; } }
+function saveTape() { if (show || !tape || !tape.orders.length) return; try { localStorage.setItem('oldlight-last', JSON.stringify(tape)); } catch {} $('mine').hidden = false; }
+function release() {             // carry out the recorded order that the replay is holding on
+  const o = show.cur; if (!o) return; show.cur = null; show.k++;
+  for (const [i,c] of o.o) { Object.assign(intents[i], c); intents[i].at = c.at || 0; intents[i].wait = sim.send(0, i, c); }
+  if (o.d !== false) sim.deliver();
+  choose([]);
+}
+function hold(rt) {              // stop at a recorded order and show its forecast
+  const o = show.orders[show.k]; show.cur = o; choose(o.o.map(x => x[0]).filter(i => seen[i].n)); if (!sel.length) return release();
+  draft = {...o.o[0][1]}; show.till = rt+(o.why ? 2500+o.why.split(' ').length*330 : 2500); ui();
+}
+function begin(sc, rec) {
+  const L = adm === 4; show = rec ? {...rec, k:0, cur:null} : null; const foe = rec ? rec.foe : L ? {skill:war.skill, habit:war.habit, seen:war.seen, learns:true} : {skill:ADMIRALS[adm][1]}, seed = rec ? rec.seed : Math.floor(Math.random()*2**32);
+  tape = {rules:2, scenario:sc, seed, foe:{...foe}, orders:[]}; sim = new Sim(sc, seed, foe, rec ? rec.rules || 1 : 2); told = LEVEL(sim.ai[1].skill); sel = []; draft = {}; plans = {}; planAt = -1e9; held = 0; rate = 0; pre = 60; alarm = {}; alarmTill = 0; over = null; frac = 0; feed = []; slowFor = 0; etaT = null; missiles = [];
+  intents = [0,1,2].map(() => ({order:{type:'course'}, pass:0, shape:'globe', speed:.3, match:sim.rules > 1, wait:0, at:0}));
+  auto = true; $('cam').setAttribute('aria-pressed', true); look(); fit(1); ui();
+}
+function say(text, cls) { feed.push([text,cls]); if (feed.length > 5) feed.shift(); $('log').innerHTML = feed.map(([t,c]) => `<li class="${c}">${t}</li>`).join(''); }
+const now = () => sim.t+frac;
+function look() {               // build the flagship's picture of the battle
+  const t = now(), f = sim.flag(0) || sim.groups[0], o = sim.at(f, t);
+  view = {t, x:o.x, y:o.y, id:f.id};
+  seen = sim.groups.map(g => { const p = g === f ? {...o, age:0, t} : sim.see(g, o.x, o.y, t); p.n = sim.alive(g, p.t); p.g = g;
+    p.px = p.x+Math.cos(p.h)*p.v*p.age; p.py = p.y+Math.sin(p.h)*p.v*p.age; return p; });
+}
+// ------------------------------------------------------------- orders
+const drafted = () => Object.keys(draft).length > 0;
+function edit(change) { if (show || over || !sel.length) return; Object.assign(draft, change); planAt = -1e9; ui(); }
+function choose(list) {          // time stops while an order is drafted, then picks up where it was
+  if (list.length && !sel.length && rate) { held = rate; rate = 0; }
+  else if (!list.length) { if (held && !rate && !over) rate = held; held = 0; }
+  sel = list; draft = {}; plans = {}; proj = {}; planAt = -1e9; ui(); }
+function replan(rt) {           // refresh the staff's forecast a few times a second
+  if (rt-planAt < (rate ? 350 : 1e9)) return; planAt = rt; const t = performance.now();
+  const f = seen[view.id], live = sel.filter(i => seen[i].n); let act = show && show.cur ? show.cur.o[0][1].at : 0; plans = {};
+  if (!show && together && live.length > 1) { for (const i of live) plans[i] = sim.forecast(seen, i, f, view.t, null); act = Math.ceil(view.t+Math.max(...live.map(i => plans[i].wait))); }
+  if (act <= view.t+1) act = 0; shared = act;
+  for (const i of live) plans[i] = sim.forecast(seen, i, f, view.t, drafted() ? personal(i) : null, undefined, act);
+  proj = {}; if (guessing) for (const i of [0,1,2]) if (seen[i].n && !sel.includes(i)) proj[i] = sim.forecast(seen, i, f, view.t, null, view.t+wait());
+  planAt += Math.min(1500, (performance.now()-t)*6);
+}
+let shared = 0;
+const wait = () => Math.max(0, ...sel.map(i => plans[i] ? plans[i].act : 0));
+function ahead(i) { const p = plans[i] || proj[i]; if (!p) return null; const d = view.t-p.at; return {...p, x:p.x+p.vx*d, y:p.y+p.vy*d, t:seen[i].t, g:seen[i].g}; }
+function guess(q) { const a = q.age+wait(); return {...q, x:q.x+q.vx*a, y:q.y+q.vy*a}; }
+function personal(i) {          // several formations keep their spacing on one course order
+  if (show && show.cur) { const x = show.cur.o.find(o => o[0] === i); if (x) return x[1]; }
+  const c = {...draft}, live = sel.filter(k => plans[k] || k === i);
+  if (c.order && c.order.type === 'point' && sel.length > 1) {
+    const at = k => plans[k] || {x:seen[k].px, y:seen[k].py}, m = sel.filter(k => seen[k].n), ax = m.reduce((n,k) => n+at(k).x,0)/m.length, ay = m.reduce((n,k) => n+at(k).y,0)/m.length;
+    c.order = {type:'point', x:c.order.x+at(i).x-ax, y:c.order.y+at(i).y-ay};
+  }
+  return c;
+}
+function command() {
+  if (show) return release();
+  if (over || !drafted()) return; if (planAt < 0) replan(0); const orders = sel.filter(i => seen[i].n).map(i => [i, shared ? {...personal(i), at:shared} : personal(i)]);
+  for (const [i,c] of orders) { Object.assign(intents[i], c); intents[i].at = c.at || 0; intents[i].wait = sim.send(0, i, c); }
+  if (rate === 0) sim.deliver();
+  tape.orders.push({t:sim.t, o:orders, d:rate === 0});
+  say('Order sent to '+(orders.length > 1 ? orders.length+' formations' : 'the '+sim.groups[orders[0][0]].name.toLowerCase())+'.', 'sig');
+  choose([]);
+}
+function setRate(r) { if (over && r) return; held = 0; planAt = -1e9; if (r) pre = r; rate = r; ui(); }
+// ------------------------------------------------------------- panel
+function buttons(id, list, get, act) {
+  $(id).innerHTML = list.map(([v,l]) => `<button data-v="${v}">${l}</button>`).join('');
+  $(id).onclick = e => { const b = e.target.closest('button'); if (b) act(b.dataset.v); };
+  return () => { const v = String(get()); for (const b of $(id).children) b.setAttribute('aria-pressed', b.dataset.v === v); };
+}
+const common = k => !sel.length ? '' : draft[k] !== undefined ? draft[k] : sel.every(i => intents[i][k] === intents[sel[0]][k]) ? intents[sel[0]][k] : '';
+const syncs = [
+  buttons('admiral', ADMIRALS.map((a,i) => [i,a[0]]), () => adm, v => { adm = +v; advise(); ui(); }),
+  buttons('rates', RATES, () => rate, v => setRate(+v)),
+  buttons('target', [['keep','Keep course'],[3,'Alpha'],[4,'Bravo'],[5,'Charlie']], () => { if (!sel.length) return ''; const o = draft.order || (sel.length === 1 ? intents[sel[0]].order : null); return !o ? '' : o.type === 'attack' ? o.target : o.type === 'point' && draft.order ? '' : 'keep'; },
+    v => { if (v === 'keep') { delete draft.order; const p = seen[sel[0]]; if (sel.some(i => intents[i].order.type === 'attack')) draft.order = {type:'course', h:p.h}; planAt = -1e9; ui(); } else edit({order:{type:'attack', target:+v}}); }),
+  () => { const v = common('speed'), el = $('speed'); if (v !== '' && Math.abs(el.value-v) > .001) el.value = v; $('speedval').textContent = v === '' ? 'mixed' : (+v).toFixed(2)+'c'; },
+  buttons('match', [[true,'Slow to 0.2c combined'],[false,'Hold my speed']], () => common('match'), v => edit({match:v === 'true'})),
+  buttons('sync', [[true,'All together'],[false,'As each receives it']], () => together, v => { together = v === 'true'; planAt = -1e9; ui(); }),
+  buttons('pass', [[-3,'Evade left'],[-1,'Left edge'],[0,'Through'],[1,'Right edge'],[3,'Evade right']], () => common('pass'), v => edit({pass:+v})),
+  buttons('shape', [['globe','Globe'],['wedge','Wedge'],['line','Line']], () => common('shape'), v => edit({shape:v}))
+];
+$('groups').innerHTML = [0,1,2].map(i => `<button data-g="${i}"><b></b><svg viewBox="0 0 120 18" preserveAspectRatio="xMinYMid meet" aria-hidden="true"></svg><small></small><small></small><small></small></button>`).join('')+'<button class="all" data-g="all">All</button>';
+$('groups').onclick = e => { const b = e.target.closest('button'); if (b) pickGroup(b.dataset.g); };
+function pickGroup(g) {
+  if (show) return;
+  const l = g === 'all' ? [0,1,2].filter(i => seen[i].n) : seen[+g].n ? [+g] : [];
+  choose(l.join() === sel.join() ? [] : l);
+}
+const nudge = v => edit({speed:Math.max(.02, Math.min(.4, Math.round(v*100)/100))});
+$('speed').oninput = e => nudge(+e.target.value); $('slower').onclick = () => nudge(+$('speed').value-.01); $('faster').onclick = () => nudge(+$('speed').value+.01);
+$('cancel').onclick = () => show ? $('again').onclick() : choose([]); $('send').onclick = command;
+function brief() {
+  if (show) return show.cur ? show.cur.why || 'Order sent: '+show.cur.o.map(([i]) => sim.groups[i].name.toLowerCase()).join(', ')+'.' : show.k ? show.orders[show.k-1].why || 'Replay running.' : 'Replay running. It pauses at each order.';
+  const live = sel.filter(i => seen[i].n && plans[i]);
+  if (!live.length) return 'Pick a formation to give an order.';
+  const who = live.length > 1 ? `${live.length} formations` : sim.groups[live[0]].name, o = draft.order, bits = [];
+  if (o) bits.push(o.type === 'attack' ? `attack ${sim.groups[o.target].name}, steering by their own eyes` : o.type === 'point' ? 'steer for the marked point' : 'hold course');
+  if (draft.speed) { const v = seen[live[0]].v; bits.push((draft.speed > v+.004 ? 'speed up to ' : draft.speed < v-.004 ? 'slow to ' : 'keep to ')+draft.speed.toFixed(2)+'c'); }
+  if (draft.pass !== undefined) bits.push(['evade left','','pass their left edge','go straight through','pass their right edge','','evade right'][draft.pass+3]);
+  if (draft.match !== undefined) bits.push(draft.match ? 'slow for the pass' : 'hold speed through the pass');
+  if (draft.shape) bits.push('form '+({globe:'a globe',wedge:'a wedge',line:'a line'})[draft.shape]);
+  const w = Math.max(...live.map(i => plans[i].wait)), b = Math.max(...live.map(i => plans[i].back)), m = live.length === 1 && plans[live[0]].meet;
+  return `${who}: ${bits.length ? bits.join(', ') : 'choose a target, or click the map to set a course'}. `+(w < 1 ? 'Obeys at once.' : shared ? `All act together in about ${mmss(shared-view.t)}, once the last has the order.` : `Order arrives in about ${mmss(w)}, reply in ${mmss(b)}.`)+(m && o ? o.type === 'attack' ? ` Meets ${sim.groups[o.target].name} in about ${mmss(m)} at ${plans[live[0]].close.toFixed(2)}c combined, ${Math.round(sim.aim(plans[live[0]].close)*100)}% accuracy, if it holds course.` : ` Gets there in about ${mmss(m)}.` : '');
+}
+function ui() {
+  syncs.forEach(f => f());
+  const idle = !sel.length || !!over; $('orders').hidden = idle || !!show; $('timing').hidden = sel.length < 2; $('speed').disabled = idle; $('send').textContent = show ? 'Carry on' : 'Send order'; $('cancel').textContent = show ? 'Stop replay' : 'Cancel'; for (const b of $('orders').querySelectorAll('button')) b.disabled = idle || (b.parentNode.id === 'target' && +b.dataset.v && !seen[+b.dataset.v].n);
+  $('send').disabled = show ? !show.cur : idle || !drafted(); $('cancel').disabled = show ? false : idle; $('brief').textContent = brief();
+  const bs = $('groups').children;
+  for (let i=0;i<3;i++) {
+    const p = seen[i], g = p.g, o = intents[i], b = bs[i], c = b.children;
+    b.setAttribute('aria-pressed', sel.length === 1 && sel[0] === i);
+    if (sel.length > 1) b.setAttribute('aria-pressed', sel.includes(i));
+    c[0].textContent = g.name+(view.id === i ? ', flag' : '');
+    let x = 0; c[1].innerHTML = g.ships.map(s => { const r = s.k === 'BB' ? 8 : s.k === 'CA' ? 6 : 4, h = x; x += r*1.35+3;
+      return `<path d="M${h} ${9-r*.8}L${h+r*1.35} 9L${h} ${9+r*.8}Z" fill="currentColor" opacity="${s.dead > p.t ? 1 : .2}"/>`; }).join('');
+    c[2].textContent = p.n ? `Shields ${Math.round(p.sh*100)}%, hulls ${Math.round(p.hull*100)}%, fuel ${Math.round(p.fuel/FUEL*100)}%` : 'Destroyed';
+    c[4].textContent = p.n ? vel(p)+doing(p) : '';
+    const T = p.n ? contact(p) : Infinity;
+    c[3].textContent = !p.n ? '' : T < 600 ? `Contact ${mmss(T)} at ${meetAt.toFixed(2)}c, `+(p.age < 1 ? 'obeys at once' : p.age*1.1 > T ? 'too late to reach' : 'orders take '+mmss(p.age)) : view.t < o.at ? 'Acts in '+mmss(o.at-view.t) : o.wait ? 'Order sent, no reply yet' : o.order.type === 'attack' ? 'Attacking '+sim.groups[o.order.target].name : o.order.type === 'point' ? 'On ordered course' : 'Holding course';
+  }
+  if (!$('oob').hidden) $('oob').querySelector('tbody').innerHTML = seen.map(p => `<tr class="${p.g.side ? 'f' : 'o'}${p.n ? '' : ' z'}"><td>${p.g.name}</td>${['BB','CA','DD'].map(k => { const a = p.g.ships.filter(s => s.k === k); return `<td>${a.filter(s => s.dead > p.t).length} of ${a.length}</td>`; }).join('')}</tr>`).join('');
+  bs[3].setAttribute('aria-pressed', sel.length > 1);
+}
+// ------------------------------------------------------------- map input
+const toMap = (x,y) => [cam.x+(x-W/2)/cam.s, cam.y+(y-H/2)/cam.s], toScr = (x,y) => [W/2+(x-cam.x)*cam.s, H/2+(y-cam.y)*cam.s];
+const ptr = new Map(); let moved = 0, pinch = 0;
+const local = e => { const r = cv.getBoundingClientRect(); return [e.clientX-r.left, e.clientY-r.top]; };
+const manual = () => { auto = false; $('cam').setAttribute('aria-pressed', false); };
+function zoom(f, x, y) { const [mx,my] = toMap(x,y); cam.s = Math.max(.06, Math.min(90, cam.s*f)); cam.x = mx-(x-W/2)/cam.s; cam.y = my-(y-H/2)/cam.s; manual(); }
+cv.onpointerdown = e => { cv.setPointerCapture(e.pointerId); if (!ptr.size) moved = 0; ptr.set(e.pointerId, local(e)); if (ptr.size > 1) moved = 99; pinch = 0; };
+cv.onpointermove = e => {
+  const a = ptr.get(e.pointerId); if (!a) return; const b = local(e);
+  moved += Math.hypot(b[0]-a[0], b[1]-a[1]); ptr.set(e.pointerId, b);
+  if (ptr.size === 2) { const [p,q] = [...ptr.values()], d = Math.hypot(p[0]-q[0], p[1]-q[1]); if (pinch) zoom(d/pinch, (p[0]+q[0])/2, (p[1]+q[1])/2); pinch = d; }
+  else if (moved > 8) { cam.x -= (b[0]-a[0])/cam.s; cam.y -= (b[1]-a[1])/cam.s; manual(); }
+};
+cv.onpointercancel = e => ptr.delete(e.pointerId);
+cv.onpointerup = e => {
+  if (!ptr.delete(e.pointerId) || moved > 8 || show) return; const [x,y] = local(e);
+  let best = null, bd = 34; const spots = seen.filter(p => p.n).map(p => [p,p]);
+  if (guessing || sel.length) for (const p of seen) if (p.n) { const q = p.g.side ? guess(p) : ahead(p.g.id); if (q) spots.push([p,q]); }
+  for (const [p,q] of spots) { const s = toScr(q.x,q.y), d = Math.hypot(s[0]-x, s[1]-y); if (d < bd) { bd = d; best = p; } }
+  if (best && !best.g.side) return pickGroup(best.g.id);
+  if (!sel.length) { if (!best) return; choose([view.id]); replan(0); }
+  if (best) return edit({order:{type:'attack', target:best.g.id}});
+  const [mx,my] = toMap(x,y); edit({order:{type:'point', x:mx, y:my}});
+};
+cv.addEventListener('wheel', e => { e.preventDefault(); const [x,y] = local(e); zoom(Math.exp(-e.deltaY*.0015), x, y); }, {passive:false});
+$('cam').onclick = () => { auto = !auto; $('cam').setAttribute('aria-pressed', auto); };
+$('slow').onclick = () => { autoSlow = !autoSlow; $('slow').setAttribute('aria-pressed', autoSlow); };
+const list = on => { $('oob').hidden = !on; $('list').setAttribute('aria-pressed', on); if (on) ui(); };
+$('list').onclick = () => list($('oob').hidden);
+$('best').onclick = () => { guessing = !guessing; $('best').setAttribute('aria-pressed', guessing); planAt = -1e9; };
+$('truth').onclick = () => { truth = !truth; $('truth').setAttribute('aria-pressed', truth); };
+$('again').onclick = () => { setRate(0); if (!over) saveTape(); $('review').hidden = false; $('review').textContent = 'Back to the map'; advise(); $('ctitle').textContent = 'New battle'; $('cbody').innerHTML = show ? '<p>Starting something new ends the replay.</p>' : '<p>Starting again ends the current battle.</p>'; $('card').hidden = false; };
+$('forget').onclick = () => { war = FRESH(); keep(); advise(); };
+$('review').onclick = () => { $('card').hidden = true; };
+$('card').onclick = e => { const b = e.target.closest('[data-sc],[data-rep]'); if (!b) return; const rec = b.dataset.rep ? b.dataset.rep === 'last' ? lastTape() : CLAUDES : null; if (b.dataset.rep && !rec) return; $('card').hidden = true; if (!over) saveTape();
+  if (sim.ai[1].learns && !over && sim.t && !show) { const B = sim.ai[1]; war = {...war, skill:B.skill, habit:B.habit, seen:B.seen}; keep(); }   // lessons from an abandoned battle still count
+  begin(rec ? rec.scenario : b.dataset.sc, rec); $('log').innerHTML = '';
+  say('Enemy fleet sighted. That light is '+mmss(seen[3].age)+' old.', 'foe'); setRate(60); };
+addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey || !$('card').hidden) return;
+  if (e.key === ' ') { e.preventDefault(); setRate(rate ? 0 : pre); }
+  else if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') command(); else if (e.key === 'Escape') { if (!show) choose([]); }
+  else if ('123'.includes(e.key)) pickGroup(+e.key-1); else if (e.key === 'a') pickGroup('all');
+});
+// ------------------------------------------------------------- camera
+function closest() {            // nearest pair as seen from the flagship
+  let b = null; for (const p of seen) if (!p.g.side && p.n) for (const q of seen) if (q.g.side && q.n) {
+    const d = Math.hypot(p.x-q.x, p.y-q.y); if (!b || d < b.d) b = {d,p,q}; } return b;
+}
+function fit(k) {
+  let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9; const c = closest(), pts = [];
+  if (c && c.d < 14 && wait() < 20) { const mx = (c.p.x+c.q.x)/2, my = (c.p.y+c.q.y)/2; pts.push([mx-9,my-6],[mx+9,my+6]); }
+  else for (const p of seen) if (p.n) { pts.push([p.x,p.y]); if (p.g.side) pts.push(sel.length ? [guess(p).x,guess(p).y] : [p.px,p.py]); else { const a = ahead(p.g.id); if (a) pts.push([a.x,a.y]); } }
+  for (const [x,y] of pts) { x0=Math.min(x0,x); x1=Math.max(x1,x); y0=Math.min(y0,y); y1=Math.max(y1,y); }
+  if (!pts.length) return;
+  const pad = !$('oob').hidden && W > 900 ? 270 : 0;      // keep clear of the ship list
+  const s = Math.max(.06, Math.min(46, (W-130-pad)/Math.max(18,x1-x0), (H-210)/Math.max(12,y1-y0)));
+  cam.s *= Math.pow(s/cam.s, k); cam.x += ((x0+x1)/2-pad/2/cam.s-cam.x)*k; cam.y += ((y0+y1)/2-28/cam.s-cam.y)*k;
+}
+// ------------------------------------------------------------- drawing
+function label(t, x, y, c, a='center', size=14) { cx.font = `500 ${size}px ${FONT}`; cx.textAlign = a; cx.lineWidth = 4; cx.strokeStyle = '#1d0c17'; cx.lineJoin = 'round'; cx.strokeText(t,x,y); cx.fillStyle = c; cx.fillText(t,x,y); }
+function tri(x, y, h, r, fill, stroke) {
+  const c = Math.cos(h), s = Math.sin(h), P = (a,b) => [x+c*a-s*b, y+s*a+c*b];
+  cx.beginPath(); cx.moveTo(...P(r,0)); cx.lineTo(...P(-r*.8,-r*.7)); cx.lineTo(...P(-r*.45,0)); cx.lineTo(...P(-r*.8,r*.7)); cx.closePath();
+  if (fill) { cx.fillStyle = fill; cx.fill(); } if (stroke) { cx.strokeStyle = stroke; cx.lineWidth = 1.3; cx.stroke(); }
+}
+const bearing = h => String(Math.round(((h*180/Math.PI+90)%360+360)%360)%360).padStart(3,'0')+'°';
+const vel = p => p.v.toFixed(2)+'c, '+bearing(p.h);
+function turning(p) { const d = p.t > 5 ? wrap(p.f-sim.at(p.g, p.t-5).f) : 0; return Math.abs(d) < .06 ? 0 : Math.sign(d); }   // swinging in place
+const doing = p => { const t = turning(p); return (t ? t > 0 ? ', swinging right' : ', swinging left' : '')+(p.burn ? ', burning' : ''); };
+const plansOnly = p => p.path !== undefined || !seen.includes(p);
+function arrow(p, col) {        // length follows speed, whatever the zoom
+  const [x,y] = toScr(p.x,p.y), c = Math.cos(p.h), n = Math.sin(p.h), a = Math.max(24, cam.s*2.6), b = a+p.v*230, ex = x+c*b, ey = y+n*b;
+  cx.strokeStyle = cx.fillStyle = col; cx.lineWidth = 2.5; cx.beginPath(); cx.moveTo(x+c*a,y+n*a); cx.lineTo(ex,ey); cx.stroke();
+  cx.beginPath(); cx.moveTo(ex+c*9,ey+n*9); cx.lineTo(ex-n*5.5,ey+c*5.5); cx.lineTo(ex+n*5.5,ey-c*5.5); cx.closePath(); cx.fill();
+  const t = p.g && p.age !== undefined && !p.wait && !plansOnly(p) ? turning(p) : 0; if (t) { const r = Math.max(30, cam.s*3.4)+8, q = p.f; cx.strokeStyle = SIG; cx.beginPath(); cx.arc(x,y,r,t>0?q:q-.45,t>0?q+.45:q); cx.stroke();   // hook on the side it is turning towards
+    const z = q+t*.45, hx = x+Math.cos(z)*r, hy = y+Math.sin(z)*r, u = z+t*Math.PI/2; cx.fillStyle = SIG; cx.beginPath(); cx.moveTo(hx+Math.cos(u)*8,hy+Math.sin(u)*8); cx.lineTo(hx+Math.cos(z)*5,hy+Math.sin(z)*5); cx.lineTo(hx-Math.cos(z)*5,hy-Math.sin(z)*5); cx.closePath(); cx.fill(); }
+}
+function link(p, a, col) {       // thin tie between what you see and its outline, in place of words
+  cx.globalAlpha = .35; cx.strokeStyle = col; cx.lineWidth = 1; cx.beginPath(); cx.moveTo(...toScr(p.x,p.y)); cx.lineTo(...toScr(a.x,a.y)); cx.stroke(); cx.globalAlpha = 1;
+}
+let boxes = [];
+function tag(lines, x, y, col) { // two-line label, nudged clear of the others
+  cx.font = `500 14px ${FONT}`; const w = Math.max(...lines.map(l => cx.measureText(l).width))/2+4, hh = 34; x = Math.max(w+4, Math.min(W-w-4, x));
+  const clash = q => boxes.some(b => Math.abs(b[0]-x) < b[2]+w && Math.abs(b[1]-q) < hh); let best = y;
+  for (const d of [0,-36,36,-72,108,-108,144]) if (!clash(y+d)) { best = y+d; break; }
+  boxes.push([x,best,w]); label(lines[0], x, best, col); label(lines[1], x, best+15, col, 'center', 13);
+}
+function fleet(g, st, t, col, hollow) {
+  const k = Math.max(cam.s, 8.5), [ox,oy] = toScr(st.x,st.y), c = Math.cos(st.f), n = Math.sin(st.f);
+  for (const s of g.ships) {
+    const [f,r] = sim.offset(g,s,t), x = ox+(c*f-n*r)*k, y = oy+(n*f+c*r)*k;
+    if (!hollow && s.dead > t) { s.sx = x; s.sy = y; }
+    if (s.dead <= t) continue;
+    const z = (s.k === 'BB' ? 9 : s.k === 'CA' ? 6.5 : 4.5)*(cam.s > 14 ? 1.45 : 1);
+    if (st.burn && !hollow) { const l = z*(1.5+Math.random()*.7); cx.strokeStyle = '#fff1c4'; cx.lineWidth = z*.42; cx.beginPath(); cx.moveTo(x-c*z*.6,y-n*z*.6); cx.lineTo(x-c*(z*.6+l),y-n*(z*.6+l)); cx.stroke(); }
+    tri(x, y, st.f, z, hollow?null:col, hollow?col:null);
+  }
+}
+function draw(rt) {
+  cx.setTransform(dpr,0,0,dpr,0,0); cx.fillStyle = '#1d0c17'; cx.fillRect(0,0,W,H);
+  for (const [a,b,r] of stars) { cx.fillStyle = r > 1 ? '#e9c9d299' : '#e9c9d244'; cx.fillRect((((a*W-cam.x*cam.s*.02)%W)+W)%W, (((b*H-cam.y*cam.s*.02)%H)+H)%H, r, r); }
+  const F = toScr(view.x, view.y);
+  // rings of equal age around the flagship
+  let last = 0; cx.setLineDash([]);
+  for (const r of [1,2,5,10,20,30,60,120,300,600,1200,1800,3600]) {
+    const px = r*cam.s; if (px < 44 || px < last*1.7 || px > 4000) continue; last = px;
+    cx.beginPath(); cx.arc(F[0],F[1],px,0,7); cx.strokeStyle = '#8d4a6a'; cx.lineWidth = 1; cx.stroke();
+    const lx = F[0]+px*.7071, ly = F[1]-px*.7071; if (px > 60) label(mmss(r), lx, ly, '#cfaebb', 'center', 13);
+  }
+  // where each enemy could be by now, or by the time the drafted order arrives
+  const extra = wait(), planning = sel.length > 0;
+  for (const p0 of seen) if (p0.g.side && p0.n && (p0.age+extra)*cam.s*p0.v > 8) {
+    const p = {...p0, age:p0.age+extra}; p.px = p.x+p.vx*p.age; p.py = p.y+p.vy*p.age;
+    cx.beginPath();
+    for (let i=0;i<48;i++) { const a = p.h+i*Math.PI/24, dx = Math.cos(a)*p.v-p.vx, dy = Math.sin(a)*p.v-p.vy, l = Math.hypot(dx,dy)||1, tb = l/ACC, go = p.age < tb ? ACC*p.age*p.age/2 : l*(p.age-tb/2);
+      cx[i?'lineTo':'moveTo'](...toScr(p.px+dx/l*go, p.py+dy/l*go)); }
+    if (Math.min(p.v*p.age*2, ACC*p.age*p.age/2)*cam.s < Math.max(W,H)*.8) { cx.closePath(); cx.fillStyle = '#ff76571e'; cx.fill(); }
+  }
+  // tracks
+  for (const p of seen) if (p.n) { cx.beginPath(); for (let i=0;i<=30;i++) { const s = i ? sim.at(p.g, p.t-i*18) : p; cx[i?'lineTo':'moveTo'](...toScr(s.x,s.y)); }
+    cx.strokeStyle = p.g.side ? '#ff765766' : '#bfe6ff55'; cx.lineWidth = 1.5; cx.stroke(); }
+  // intentions
+  cx.setLineDash([5,6]);
+  for (const i of [0,1,2]) { const o = intents[i].order, p = seen[i]; if (!p.n || planning) continue; let q = null;
+    if (o.type === 'attack' && seen[o.target].n) q = [seen[o.target].x, seen[o.target].y];
+    if (o.type === 'point' && Math.hypot(o.x-p.x,o.y-p.y) > 30) q = [o.x,o.y];
+    if (q) { cx.beginPath(); cx.moveTo(...toScr(p.x,p.y)); cx.lineTo(...toScr(...q)); cx.strokeStyle = sel.includes(i) ? SIG : '#ffe9a855'; cx.lineWidth = 1.3; cx.stroke(); } }
+  cx.setLineDash([]);
+  // orders going out to one formation, and its answer coming back
+  const beam = (x,y,tx,ty,r,col) => { const o = toScr(x,y), a = Math.atan2(ty-y,tx-x), px = r*cam.s; if (px < 2) return;
+    const w = Math.max(.07, Math.min(.5, 26/px)); cx.strokeStyle = col; cx.lineCap = 'round';
+    for (let i=0;i<3;i++) { const q = px-i*7; if (q < 2) break; cx.globalAlpha = 1-i*.3; cx.lineWidth = 3.6-i*.7; cx.beginPath(); cx.arc(o[0],o[1],q,a-w*(1-i*.22),a+w*(1-i*.22)); cx.stroke(); }
+    cx.globalAlpha = 1; cx.lineCap = 'butt'; };
+  for (const m of sim.mail) if (!m.side) { const p = seen[m.gid]; beam(m.x, m.y, p.px, p.py, view.t-m.t, SIG); }
+  for (const n of sim.news) if (n.kind === 'ack' && !n.side) beam(n.x, n.y, view.x, view.y, view.t-n.t, '#8dffd9');
+  // alarm: an enemy seen to turn
+  for (const q of seen) { const a = alarm[q.g.id]; if (!a || !a.hot || !q.n) continue; const k = (rt-a.rt)/2200; if (k > 1) continue;
+    const s = toScr(q.x,q.y); cx.globalAlpha = 1-k; cx.beginPath(); cx.arc(s[0],s[1],90-50*k,0,7); cx.strokeStyle = SIG; cx.lineWidth = 4; cx.stroke(); cx.globalAlpha = 1; }
+  // ships
+  if (truth && !planning) for (const g of sim.groups) if (sim.alive(g) && g.id !== view.id) { const s = sim.at(g,view.t); link(seen[g.id], s, g.side?FOE:OWN); fleet(g, s, view.t, g.side?FOE:OWN, true); }
+  boxes = [];
+  if (planning) {               // the staff's forecast, drawn over the old light
+    for (const i of sel) { const a = ahead(i); if (!a) continue; const moved = a.act > 1;
+      if (draft.order || draft.speed) { cx.setLineDash([7,5]); cx.strokeStyle = SIG; cx.lineWidth = 2; cx.beginPath(); a.path.forEach((q,k) => cx[k?'lineTo':'moveTo'](...toScr(...q))); cx.stroke(); cx.setLineDash([]);
+        const e = toScr(...a.path[a.path.length-1]); cx.beginPath(); cx.arc(e[0],e[1],5,0,7); cx.fillStyle = SIG; cx.fill(); }
+      if (moved) { link(seen[i],a,OWN); fleet(a.g, a, a.t, OWN, true); arrow(a, OWN); const s = toScr(a.x,a.y); boxes.push([s[0]-44, s[1]-8, 30]); label(mmss(a.act), s[0]-26, s[1]-4, SIG, 'right'); } }
+    if (extra > 1) for (const q of seen) if (q.g.side && q.n) { const a = guess(q); fleet(q.g, a, q.t, FOE, true); arrow(a, FOE); link(q,a,FOE); }
+  }
+  // everyone else at that same moment: when the order arrives, or right now if no order is being planned
+  const far = (a,p) => Math.hypot(a.x-p.x, a.y-p.y)*cam.s > 16;
+  if (guessing && (planning || (!truth && cam.s < 14))) {
+    for (const i of [0,1,2]) { const a = sel.includes(i) ? null : ahead(i); if (!a || !far(a,seen[i])) continue; link(seen[i],a,OWN); fleet(a.g, a, a.t, OWN, true); if (extra > 1) arrow(a, OWN); }
+    if (extra <= 1) for (const q of seen) if (q.g.side && q.n) { const a = guess(q); if (!far(a,q)) continue; link(q,a,FOE); fleet(q.g, a, q.t, FOE, true); }
+  }
+  const faint = planning && extra > 1;
+  for (const p of seen) if (p.n) {
+    cx.globalAlpha = faint && p.g.id !== view.id ? .42 : 1;
+    fleet(p.g, p, p.t, p.g.side?FOE:OWN); const s = toScr(p.x,p.y);
+    if (!p.g.side && sel.includes(p.g.id) && !faint) { cx.beginPath(); cx.arc(s[0],s[1],Math.max(30,cam.s*3.4),0,7); cx.strokeStyle = OWN; cx.lineWidth = 1.5; cx.stroke(); }
+    arrow(p, p.g.side?FOE:OWN);
+    tag([p.g.name+(p.age > 1 ? ', '+mmss(p.age) : ''), vel(p)], s[0], s[1]-Math.max(50, cam.s*4+12), p.g.side?FOE:OWN);
+  } else if (p.g.side === 0) for (const s of p.g.ships) s.sx = undefined;
+  cx.globalAlpha = 1;
+  // missiles, each seen by its own late light
+  if (sim.fired) { missiles.push(...sim.fired); sim.fired = null; }
+  missiles = missiles.filter(m => { const s = sim.see(m, view.x, view.y, view.t); if (s.t < m.t0) return true; if (s.t > m.end) return false;
+    const [x,y] = toScr(s.x,s.y); cx.strokeStyle = m.side?'#ffb09c':'#eaf7ff'; cx.lineWidth = 1.6; cx.beginPath(); cx.moveTo(x,y); cx.lineTo(x-Math.cos(s.h)*9, y-Math.sin(s.h)*9); cx.stroke(); return true; });
+  // weapon effects, stamped when their light arrives
+  sim.fx = sim.fx.filter(f => {
+    if (!f.rt) { if (view.t-f.t < Math.hypot(f.x-view.x, f.y-view.y)) return true; f.rt = rt; }
+    const life = f.k === 'boom' ? 1300 : f.k === 'lance' ? 240 : 420, a = 1-(rt-f.rt)/life; if (a <= 0) return false;
+    const s = f.a, x = s.sx, y = s.sy; if (x === undefined) return true; cx.globalAlpha = Math.max(0,a);
+    const col = s.g.side ? '#ff9a80' : '#dff3ff';
+    if (f.b && f.b.sx !== undefined) {
+      cx.strokeStyle = f.k === 'null' ? '#b9ff9c' : f.k === 'grape' ? SIG : col; cx.lineWidth = f.k === 'null' ? 7 : f.k === 'grape' ? 4 : f.ok ? 2.2 : .8;
+      cx.setLineDash(f.k === 'grape' ? [2,5] : []); cx.beginPath(); cx.moveTo(x,y); cx.lineTo(f.b.sx,f.b.sy); cx.stroke(); cx.setLineDash([]);
+    } else if (f.k === 'boom') { const [bx,by] = cam.s > 8.5 ? toScr(f.x,f.y) : [x,y]; const r = 6+34*(1-a); cx.fillStyle = '#fff3d6'; cx.beginPath(); cx.arc(bx,by,r*a+2,0,7); cx.fill(); cx.strokeStyle = col; cx.lineWidth = 2; cx.beginPath(); cx.arc(bx,by,r,0,7); cx.stroke(); }
+    else { cx.strokeStyle = f.k === 'hit' ? '#fff3d6' : '#cfaebb'; cx.lineWidth = 2; cx.beginPath(); cx.arc(x,y,(f.k==='hit'?14:7)*(1.2-a),0,7); cx.stroke(); }
+    cx.globalAlpha = 1; return true;
+  });
+  // scale
+  let u = 1; for (const n of [1,5,10,30,60,300,600,1800]) if (n*cam.s < 130) u = n;
+  const bw = u*cam.s; cx.fillStyle = '#cfaebb'; cx.fillRect(W-16-bw, H-16, bw, 2); label(u < 60 ? u+' light-second'+(u>1?'s':'') : u/60+' light-minute'+(u>60?'s':''), W-16, H-23, '#cfaebb', 'right', 13);
+}
+// ------------------------------------------------------------- loop
+const NAMES = {BB:'battleship', CA:'cruiser', DD:'destroyer'};
+function readNews() {
+  sim.news = sim.news.filter(n => {
+    if (n.side && n.kind !== 'lost') return false;
+    if (view.t-n.t < Math.hypot(n.x-view.x, n.y-view.y)) return true;
+    if (n.kind === 'commit') { if (!n.side) say(n.g.name+' is committed to its run and holding course.', 'sig'); }
+    else if (n.kind === 'ack') { const o = intents[n.g.id]; if (o.wait === n.mail) { o.wait = 0; if (n.g.id !== view.id) say(n.g.name+' acknowledges your order.', 'sig'); } }
+    else say(n.side ? `${n.g.name} lost a ${NAMES[n.ship.k]}.` : `We lost a ${NAMES[n.ship.k]} in the ${n.g.name.toLowerCase()}.`, n.side ? 'own' : 'foe');
+    return false;
+  });
+}
+let meetAt = 0;                   // combined speed of the soonest meeting
+function contact(only) {            // estimated time until formations meet
+  let b = Infinity; for (const p of seen) if (!p.g.side && p.n && (!only || p === only)) for (const q of seen) if (q.g.side && q.n) {
+    const x = q.px-p.px, y = q.py-p.py, vx = Math.cos(q.h)*q.v-Math.cos(p.h)*p.v, vy = Math.sin(q.h)*q.v-Math.sin(p.h)*p.v, T = -(x*vx+y*vy)/(vx*vx+vy*vy+1e-9);
+    if (T > 0 && Math.hypot(x+vx*T, y+vy*T) < 25) { if (T < b) { b = T; meetAt = Math.hypot(vx,vy); } } } return b;
+}
+// Light from an enemy turn has just arrived
+function watch(rt) {
+  for (const q of seen) if (q.g.side && q.n && q.t > 20) {
+    const b = sim.at(q.g, q.t-10), dh = Math.abs((q.vx-b.vx)*b.vy-(q.vy-b.vy)*b.vx)/Math.max(.02,b.v), a = alarm[q.g.id];
+    if (dh < .005) { if (a && view.t-a.t > 60) a.on = false; continue; }
+    if (a && a.on) { a.t = view.t; continue; }
+    const near = seen.filter(p => !p.g.side && p.n).map(p => [Math.hypot(q.px-p.px, q.py-p.py), p]).sort((x,y) => x[0]-y[0])[0];
+    if (!near) continue; const T = contact(near[1]);
+    alarm[q.g.id] = {on:true, t:view.t, rt};
+    if (T < 420 && near[0] < 260) { alarm[q.g.id].hot = true; if (rt > alarmTill) alarmTill = rt+7000; say(`${q.g.name} is changing course! That was ${mmss(q.age)} ago. Contact in ${mmss(T)}.`, 'foe'); }
+  }
+}
+let prev = 0, uiAt = 0, flagId = 0;
+function frame(rt) {
+  const dt = Math.min(.1, (rt-prev)/1000); prev = rt;
+  let r = rate, why = ''; const c = closest();
+  if (show && show.cur) { r = 0; if (rt > show.till) release(); }
+  if (r && autoSlow) {          // replays move along faster
+    if (c && c.d < 11 && slowFor < (show ? 7 : 14)) { r = Math.min(r, sim.rules > 1 ? 8 : show ? 7 : 4); slowFor += dt; why = 'Slowed for the pass'; }
+    else if (rt < alarmTill && !show) { r = Math.min(r, 6); why = 'Enemy changing course. Pick a formation, click it and send.'; }
+    else if (etaT < 260 || (c && c.d < 25)) { r = Math.min(r, show ? 60 : 20); why = etaT < 260 ? 'Contact in '+mmss(etaT) : 'Slowed for contact'; }
+    if (c && c.d > 25) slowFor = 0;
+  }
+  if (r) { frac += dt*r; const stop = performance.now()+35; while (frac >= 1) { sim.step(); frac -= 1; if (show && show.orders[show.k] && show.orders[show.k].t <= sim.t) { frac = 0; look(); hold(rt); break; } if (performance.now() > stop) { frac %= 1; break; } } }
+  look(); readNews(); watch(rt); replan(rt); if (auto) fit(1-Math.exp(-dt*4)); draw(rt);
+  if (view.id !== flagId) { if (view.id > flagId) say('Flag transferred to the '+sim.groups[view.id].name.toLowerCase()+'.', 'sig'); flagId = view.id; }
+  if (rt-uiAt > 250) {
+    uiAt = rt; etaT = contact(); ui();
+    const lv = LEVEL(sim.ai[1].skill); if (sim.ai[1].learns && lv > told && !show) { told = lv; say(['','The enemy has stopped charging straight in.','The enemy is massing and feinting now.','The enemy has your measure. Break your habits.'][lv], 'sig'); } $('clock').textContent = hms(view.t);
+    $('eta').textContent = rate === 0 && !over ? (show && show.cur ? 'Replay: an order is about to go out.' : held ? 'Paused while you plan.' : 'Paused. You can still give orders.') : why || (etaT < 1e5 ? 'Contact in about '+mmss(etaT) : '');
+    if (!over && sim.t && (over = sim.outcome(0))) {
+      const left = s => seen.filter(p => p.g.side === s).reduce((n,p) => n+p.n, 0), all = s => sim.groups.filter(g => g.side === s).reduce((n,g) => n+g.ships.length, 0);
+      let after = '';
+      if (!show) saveTape();
+      if (sim.ai[1].learns && !show) { const B = sim.ai[1], was = LEVEL(war.skill); war = {skill:Math.min(1, B.skill+(over === 'won' ? .07 : 0)), habit:B.habit*.7, seen:B.seen*.7, fought:war.fought+1}; keep(); adm = 4;
+        const is = LEVEL(war.skill); after = ` <strong>${is > was ? 'Their admiral has gone from '+ADMIRALS[was][0].toLowerCase()+' to '+ADMIRALS[is][0].toLowerCase()+'.' : 'Their admiral is still '+ADMIRALS[is][0].toLowerCase()+(war.skill < 1 ? ', but learning.' : ', and knows your habits.')}</strong>`; }
+      advise(); rate = 0; ui(); $('ctitle').textContent = over === 'won' ? 'The enemy fleet is broken' : over === 'draw' ? 'The fleets break off' : 'Your fleet is broken';
+      $('cbody').innerHTML = `<p>${show && show.who ? 'That was Claude\'s battle, with' : show ? 'That was your last battle. You had' : 'You have'} ${left(0)} of ${all(0)} ships left. The enemy has ${left(1)} of ${all(1)}, as far as you can see. The battle took ${mmss(sim.t)}.${after}</p>`;
+      $('review').hidden = false; $('review').textContent = 'Look at the map'; $('card').hidden = false;
+    }
+  }
+  requestAnimationFrame(frame);
+}
+const ro = new ResizeObserver(() => { const b = cv.getBoundingClientRect(); W = b.width; H = b.height; dpr = Math.min(2, devicePixelRatio||1); cv.width = W*dpr; cv.height = H*dpr; if (sim && auto) fit(1); });
+ro.observe(cv);
+$('mine').hidden = !lastTape(); advise(); begin('even'); list(innerWidth > 900); requestAnimationFrame(frame);
+window.game = {get sim(){return sim}, get seen(){return seen}, setRate};
+}
+</script>
+</body>
+</html>

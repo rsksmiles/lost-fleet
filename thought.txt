@@ -1,0 +1,7 @@
+can you
+1. move the md files to a docs/specs folder
+2. create a git repo for this project
+3. commit everything.
+4. do a push to create to github using the github ssh key on this machine.
+5. if all this works we can rename the latest version of the app to last-frontier.html and put the others into an
+archive folder. we won't need to create the version files in the future as we will be using github for that.
