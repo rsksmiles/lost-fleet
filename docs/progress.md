@@ -18,6 +18,7 @@ system, up to v14 — is recorded in the change-history comment at the top of
 - [Campaign Phase 4: In-system view + jump points](#campaign-phase-4-in-system-view--jump-points--2026-12-24)
 - [Campaign Phase 5: Jumping](#campaign-phase-5-jumping--2026-12-24)
 - [Campaign Phase 6: Per-system bodies + activities](#campaign-phase-6-per-system-bodies--activities--2026-12-24)
+- [Campaign Phase 7: Assemble / rendezvous orders](#campaign-phase-7-assemble--rendezvous-orders--2026-12-24)
 
 ---
 
@@ -201,5 +202,40 @@ Commit `fed5c01`.
 ### How to test
 
 New campaign (seed 12345) → Enter. Terra Nova (gasGiants 2) shows Sun + Mercury + Jupiter + Saturn + moons (11 bodies) and Skim/Mine/Repair (no port — enemy C-port); Skim takes supplies 6→8 and tops fuel. A neutral B-port with a gas giant (e.g. Quar) offers **Dock**, which restores a damaged fleet to full; Field repairs lifts a 0.5 ship to 0.65→0.70 and leaves a 0.9 ship untouched. A real jump into another system shows a different body count. Clean console.
+
+---
+
+## Campaign Phase 7: Assemble / rendezvous orders — 2026-12-24
+
+Commit `4317e52`.
+
+### What was built
+
+**Game (`the-lost-fleet.html`):** a rendezvous order for the in-system view, built on a new "hold station" point primitive. The `Sim` class gains only the steer primitive; the rest is interface-only.
+
+- **Hold primitive** in `Sim.steer()`'s `point` branch: a `point` order may carry `hold:true`. A held group eases to a genuine dead stop (proportional slow-down `vt = min(speed, √(2·JETS·0.8·d), d·0.012)` → no overshoot/hunting), then station-keeps on the omni thrusters, cancelling drift **and** gravity each step. Braking is done on the thrusters, not by flipping the bow 180° to point the main engine retro.
+- **`fly()` bow rule** reworked so a trim (thruster) burn never swings the bow, and a stopped group with no enemy keeps its bow still: `to = (burning && !trim) ? atan2(dy,dx) : face ?? (v > .003 ? h : f)`. This, plus the proportional stop, removes the braking/station-keeping **flip-flop** and the fuel drain it caused (was burning ~70% of fuel oscillating on station; now ~94% retained).
+- **`assemble(tx,ty,opts)`** sends the selected groups (or all) a `point{hold}` order on a ring around the target, each at its own cruise speed.
+- **Gate targeting on the map:** clicking within ~26 px of a jump gate drafts a `point{hold}` order at that gate (auto-selecting *all* if nothing is selected), highlights the gate, and relabels the sysbar button `Assemble → <name>`.
+- **"Hold station" / "Pass through" toggle** in the order bar (`#holdset`), shown only while a point order is drafted; flips `order.hold`.
+- **`personal(i)` hold-ring:** when several groups share one held point, they fan into a **tight 5-ls ring** at the point (angles `-π/2 + k/n·2π`) instead of being scattered by their start-offset from the formation centroid — so they pack in near the gate centre, well inside the 15-ls zone, where celestial drift is negligible.
+- **Tight jump arrivals:** `placeFleet(px,py,h,tight)` with `tight=true` (used by `beginSystem` on entry) makes the fleet **emerge together, stopped and holding**, in a 3.5-ls ring at the entry gate, facing inward — and collapses each group's history (position **and** `vx`/`vy`/`v`) to the arrival point so the staff's light-delayed picture shows them stopped at once, not still carrying jump speed. This fixes the "weird planning" seen when re-selecting the gate you are already holding in.
+- **Readouts** (`vel()`, `arrow()`) use the frozen bow heading (`f`) rather than the velocity heading (`h`) when a group is stopped (`v ≤ .003`), so the speed line and the vector arrow stop flip-flopping.
+
+### Decisions made
+
+- **Hold near the gate centre, not at the 15-ls edge.** The 15-ls zone is the gravity-weak annulus where drift is negligible; packing groups into a small ring at the centre (3.5–5 ls) keeps them put without constant correction, which is what makes the thruster-only station-keep cheap on fuel.
+- **Brake on thrusters, freeze the bow when stopped.** The flip-flop was three stacked causes (bow flip to retro-thrust, bow chasing micro-corrections, residual drift the bow tracked); fixing all three was needed for a clean dead stop.
+- **Emerge from a jump already stopped.** Arriving at jump speed (~0.1 c) and *then* being told to hold forced the weak thrusters to bleed that speed, drawing a large brake-arc in both the plan preview and the flight. Emerging at `v=0` and holding removes the arc entirely; the history collapse also zeroes the seen speed the preview reads.
+- **Point primitive in `Sim`, everything else in the interface.** Keeps the deterministic sim minimal and Node-runnable; the order UI, gate targeting and arrival placement stay in the battle block.
+
+### Known issues / TODOs
+
+- On a tight jump arrival the group's actual order is `point{hold}` but the UI's order record (`intents[i]`) is still the default course, so a just-arrived card reads "Holding course, 0.00c" rather than "Holding at point". Cosmetic only — functionally the group holds, and any new order overrides it.
+- `assemble` fans groups onto a ring but does not yet sequence their departures; wings and main body set off independently.
+
+### How to test
+
+New campaign (seed 12345) → Enter → **Assemble at gate** (or click a gate). Confirm all three groups fly to a tight ring inside the gate's 15-ls zone and stop dead — no spin/flip-flop, bow steady, speed 0.00c, fuel ~94% after settling. Jump: the fleet emerges stopped and holding in a ~3.5-ls ring at the entry gate. Re-select the same gate while already holding in it: the plan preview stays within ~4.5 ls (no brake-arc loop) and pressing Send does not send them charging off. Clean console; `node` parse-check of all three script blocks passes 3/3.
 
 ---
