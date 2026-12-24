@@ -2,6 +2,19 @@
 <!--
 Old light — change history (newest first). Current version: 14.
 
+Per-system bodies + activities, 2026-12-24: campaign Phase 6. Each system now shapes the
+  slow-sea sandbox to its own Traveller data instead of showing the whole solar system:
+  shapeSystem keeps the Sun, one terrestrial main world (chosen by a stable hash of the
+  system id, so systems differ and a system looks the same each visit) and as many gas
+  giants (Jupiter, Saturn, Uranus, Neptune) as the world has, with their moons; the rest
+  are pruned. Day-cost activities (campaign.md step 3) appear in the sysbar for what the
+  system offers: Skim fuel at a gas giant (2 days, fuel full, +2 supplies), Mine a belt
+  (3 days, +1 supply), Field repairs (4 days, +15% hull up to 70%), Dock at a friendly or
+  neutral A/B port (5 days, full repair, missiles and supplies). Raiding an enemy port is
+  a battle, still deferred. The sysbar carries a live Day / Supplies / Hull readout. Also
+  fixes the Phase 5 no-supply hull penalty, which used Math.round on a 0..1 fraction (a
+  no-op); it now subtracts 0.1 as intended. Interface-only; the Sim class is untouched.
+
 Jumping, 2026-12-24: campaign Phase 5. "Jump -> <name>" (armed within 15 ls of a gate)
   jumps the fleet along that lane: it spends a day cost by jump length (1 hex 4, 2 hex 7,
   long 10), spends one supply - or, with none left, takes it on empty tanks and every ship
@@ -380,16 +393,21 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor
   <canvas id="map" aria-label="Tactical map. Click empty space to set a course, click an enemy formation to attack it."></canvas>
   <ul id="log" aria-live="polite"></ul>
   <style>
-  #sysbar{position:fixed;left:50%;bottom:54px;transform:translateX(-50%);z-index:40;display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:8px 12px;font-family:Saira,system-ui,sans-serif;white-space:nowrap}
+  #sysbar{position:fixed;left:50%;bottom:54px;transform:translateX(-50%);z-index:40;display:flex;align-items:center;gap:10px;max-width:94vw;flex-wrap:wrap;justify-content:center;background:#070d14;border:1px solid var(--line);border-radius:4px;padding:8px 12px;box-shadow:0 2px 14px rgba(0,0,0,.6);font-family:Saira,system-ui,sans-serif}
   #sysbar .lab{color:var(--dim);font-size:12px}
   #sysbar b{color:var(--sig);font-weight:600;letter-spacing:.03em}
-  #sysbar button{background:#0c1824;border:1px solid var(--line);color:var(--ink);font:inherit;font-size:13px;padding:6px 12px;border-radius:2px;cursor:pointer}
+  #sysbar #sysinfo{color:var(--dim);font-size:12px;border-left:1px solid var(--line);padding-left:10px}
+  #sysbar #sysacts{display:flex;gap:6px}
+  #sysbar button{background:#0c1824;border:1px solid var(--line);color:var(--ink);font:inherit;font-size:13px;padding:6px 10px;border-radius:2px;cursor:pointer;white-space:nowrap}
   #sysbar button:hover:not(:disabled){border-color:var(--own);color:var(--own)}
   #sysbar button:disabled{opacity:.4;cursor:default}
+  #sysbar button.act{font-size:12px;padding:5px 9px}
   #sysbar #sysjump:not(:disabled){border-color:var(--sig);color:var(--sig)}
   </style>
   <div id="sysbar" hidden>
     <span class="lab">System</span> <b id="sysname"></b>
+    <span id="sysinfo"></span>
+    <span id="sysacts"></span>
     <button id="sysjump" disabled>Fly to a jump point</button>
     <button id="sysmap">Star map</button>
   </div>
@@ -1214,8 +1232,32 @@ function placeFleet(px, py, h) {   // translate the player's formations to (px,p
     for (const e of g.hist) { e.x += dx; e.y += dy; if (h != null) { e.h = h; e.vx = g.vx; e.vy = g.vy; } }
   }
 }
-function beginSystem(opts) {        // opts: {systemId, name, neighbours:[{id,name,angle}], entryId, goalId, onJump, onLeave}
+// which solar-system bodies stand in for a system's real worlds (names from mkBodies)
+const GIANTS = ['Jupiter', 'Saturn', 'Uranus', 'Neptune'], TERRAS = ['Mercury', 'Venus', 'Earth', 'Mars'];
+const MOONS = { Earth: ['Moon'], Mars: ['Phobos', 'Deimos'], Jupiter: ['Io', 'Europa', 'Ganymede', 'Callisto'], Saturn: ['Titan', 'Rhea', 'Iapetus'], Uranus: ['Titania', 'Oberon'], Neptune: ['Triton'] };
+function shapeSystem(gasGiants, mainWorldIdx) {   // keep the Sun + one terrestrial main world + N gas giants (and their moons); drop the rest
+  const keep = new Set(['Sun']);
+  const mw = TERRAS[(mainWorldIdx || 0) % 4]; keep.add(mw); (MOONS[mw] || []).forEach(m => keep.add(m));
+  for (let i = 0; i < Math.min(gasGiants || 0, GIANTS.length); i++) { const g = GIANTS[i]; keep.add(g); (MOONS[g] || []).forEach(m => keep.add(m)); }
+  sim.bodies = sim.bodies.filter(b => keep.has(b.name));            // Sun + kept planets + their moons
+  sim.bodies = sim.bodies.filter(b => !b.p || sim.bodies.includes(b.p));   // never an orphan moon
+  BODN = sim.bodies.map(b => b.name === 'Sun' ? 'the Sun' : b.name);
+}
+function renderSysbar(opts) {
+  $('sysname').textContent = opts.name || opts.systemId || '';
+  $('sysinfo').textContent = opts.readout || '';
+  const box = $('sysacts'); if (box) { box.innerHTML = '';
+    for (const a of (opts.activities || [])) {
+      const btn = document.createElement('button'); btn.textContent = a.label; btn.className = 'act';
+      btn.onclick = () => { if (!campaignSys || !campaignSys.onActivity) return; const r = campaignSys.onActivity(a.id);
+        if (r) { if (r.readout) $('sysinfo').textContent = r.readout; if (r.note) say(r.note, 'sig'); } };
+      box.appendChild(btn);
+    }
+  }
+}
+function beginSystem(opts) {        // opts: {systemId, name, neighbours:[{id,name,angle}], entryId, goalId, gasGiants, mainWorldIdx, activities, readout, note, onJump, onLeave, onActivity}
   begin('solo');                   // the slow-sea sandbox: the solar system, no enemy
+  shapeSystem(opts.gasGiants, opts.mainWorldIdx);   // tailor the body set to this system's Traveller data
   const sun = sim.bodies[0];
   campaignSys = { ...opts, jumps: (opts.neighbours || []).map((n, i) => {
     const rr = SYS_R + (i % 2) * 70;                       // stagger so near-parallel lanes do not overlap (both radii stay in the clean annulus)
@@ -1225,7 +1267,7 @@ function beginSystem(opts) {        // opts: {systemId, name, neighbours:[{id,na
   if (entry) placeFleet(entry.x, entry.y, Math.atan2(sun.y0 - entry.y, sun.x0 - entry.x));   // arrive at that gate, facing inward
   else placeFleet(sun.x0, sun.y0 + 360, -Math.PI / 2);                                       // start system: below the Sun, facing in
   $('card').hidden = true; if (window.StarMap) window.StarMap.hide();
-  const bar = $('sysbar'); if (bar) { bar.hidden = false; $('sysname').textContent = opts.name || opts.systemId || ''; }
+  const bar = $('sysbar'); if (bar) bar.hidden = false; renderSysbar(opts);
   auto = true; look(); fit(1); ui(); syncSysbar();
   if (opts.note) say(opts.note, 'sig');
 }
@@ -2109,7 +2151,30 @@ $('sm-legend').innerHTML = '<b>Sides</b> &nbsp;<span style="color:' + C.own + '"
 // ---------------- campaign state (separate from the battle sim) ----------------
 function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 const CAMP_KEY = 'oldlight-campaign';
+const MISSMAX = { BB: 5, CA: 4, DD: 2 };   // full missile load by class (matches fleet0)
 function fleet0() { const mk = (cls, n, m) => Array.from({ length: n }, () => ({ cls, hull: 1, missiles: m, fuel: 1 })); return [...mk('BB', 4, 5), ...mk('CA', 9, 4), ...mk('DD', 13, 2)]; }
+function hash32(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }   // stable per system id
+function fleetHull(f) { return Math.round(100 * f.reduce((a, s) => a + s.hull, 0) / f.length); }
+function campReadout() { return camp ? 'Day ' + camp.day + ' \u00b7 Supplies ' + camp.supplies + '/8 \u00b7 Hull ' + fleetHull(camp.fleet) + '%' : ''; }
+function activitiesFor(sys) {   // the day-cost actions a system offers (campaign.md step 3; raiding an enemy port is a battle, deferred)
+  const a = [];
+  if (sys.gasGiants > 0) a.push({ id: 'skim', label: 'Skim fuel \u00b72d' });
+  if (sys.belts > 0) a.push({ id: 'mine', label: 'Mine belt \u00b73d' });
+  a.push({ id: 'repair', label: 'Field repairs \u00b74d' });
+  if ((sys.starport === 'A' || sys.starport === 'B') && sys.side !== 'enemy') a.push({ id: 'port', label: 'Dock at port \u00b75d' });
+  return a;
+}
+function applyActivity(id) {   // mutate the campaign fleet/supplies, spend the days, save; returns the sysbar note + readout
+  if (!camp) return null;
+  let note;
+  if (id === 'skim') { camp.day += 2; camp.supplies = Math.min(8, camp.supplies + 2); for (const s of camp.fleet) s.fuel = 1; note = 'Skimmed a gas giant: fuel topped off, +2 supplies, 2 days.'; }
+  else if (id === 'mine') { camp.day += 3; camp.supplies = Math.min(8, camp.supplies + 1); note = 'Mined the belt: +1 supply, 3 days.'; }
+  else if (id === 'repair') { camp.day += 4; for (const s of camp.fleet) if (s.hull < 0.70) s.hull = Math.min(0.70, s.hull + 0.15); note = 'Field repairs: +15% hull, up to 70%, 4 days.'; }
+  else if (id === 'port') { camp.day += 5; camp.supplies = 8; for (const s of camp.fleet) { s.hull = 1; s.fuel = 1; s.missiles = MISSMAX[s.cls] || s.missiles; } note = 'Docked at port: full repair, missiles and supplies, 5 days.'; }
+  else return null;
+  save(); setCampaign(camp);
+  return { note, readout: campReadout() };
+}
 function pickEndpoints(rng) {   // far-apart pair, either side, an 8-12 jump separation
   const homes = systems.filter(s => s.side === 'home' && (s.navalBase || s.starport === 'A' || s.starport === 'B'));
   const foes = systems.filter(s => s.side === 'enemy');
@@ -2176,6 +2241,8 @@ function enterSystem(id, note) {
     return { id: nid, name: nb.name, angle: Math.atan2(wy(nb) - wy(here), wx(nb) - wx(here)) }; });
   const entryId = (camp.entryLane && neighbours.some(n => n.id === camp.entryLane)) ? camp.entryLane : null;
   window.game.beginSystem({ systemId: id, name: here.name, neighbours, entryId, goalId: camp.goal, note,
+    gasGiants: here.gasGiants || 0, mainWorldIdx: hash32(here.id) % 4,
+    activities: activitiesFor(here), readout: campReadout(), onActivity: applyActivity,
     onJump: dest => jumpTo(dest), onLeave: backToMap });
 }
 function backToMap() { if (window.game && window.game.leaveSystem) window.game.leaveSystem(); setCampaign(camp); openView(camp.pos); }
@@ -2185,7 +2252,7 @@ function jumpTo(dest) {
   const from = camp.pos, days = jumpCost(from, dest), name = byId.get(dest).name;
   let note;
   if (camp.supplies > 0) { camp.supplies--; note = 'Jumped to ' + name + '. ' + days + ' days. Supplies ' + camp.supplies + '/8.'; }
-  else { for (const s of camp.fleet) s.hull = Math.max(0, Math.round(s.hull * 0.9)); note = 'Jumped to ' + name + ' on empty tanks: ' + days + ' days, every ship -10% hull.'; }
+  else { for (const s of camp.fleet) s.hull = Math.max(0, s.hull - 0.1); note = 'Jumped to ' + name + ' on empty tanks: ' + days + ' days, every ship -10% hull.'; }   // hull is a 0..1 fraction
   camp.day += days; camp.entryLane = from; camp.pos = dest;
   if (!camp.visited.includes(dest)) camp.visited.push(dest);
   if (dest === camp.goal) camp.won = true;            // reached home - end the run (win/replay polish is Step 7)

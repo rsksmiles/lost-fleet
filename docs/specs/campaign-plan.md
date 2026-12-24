@@ -121,6 +121,51 @@ travelled route (wired in Phase 3). Verified in the browser: fits the whole
 sector, Chronor reads "14 jumps to Regina", no console errors, battle still
 boots behind the overlay.
 
+## Phase 6 — per-system bodies + activities (done, 2026-12-24)
+
+**Bodies differ per system.** `beginSystem` now calls `shapeSystem(gasGiants,
+mainWorldIdx)` right after `begin('solo')`: it keeps the Sun, **one terrestrial
+main world** (`['Mercury','Venus','Earth','Mars'][hash32(id) % 4]` — a stable
+per-id pick, so a system looks the same every visit and different systems
+differ) and the first **N gas giants** from
+`['Jupiter','Saturn','Uranus','Neptune']` where N is the world's Traveller
+gas-giant count, each with its moons; everything else is pruned
+(`sim.bodies = sim.bodies.filter(...)`, then an orphan-moon sweep), and `BODN`
+is rebuilt. Pruning the array is safe because the sim indexes bodies live each
+step and nothing caches the pre-prune array; the gates sit at ~640 ls
+regardless. The `Sim` class is untouched — this is all interface-side.
+
+**Activities** (`campaign.md` step 3) render as sysbar buttons for what the
+system offers, built by `activitiesFor(sys)` and applied by `applyActivity(id)`
+(both in the star-map block, which owns `camp`):
+
+| Action | Shown when | Cost | Effect |
+|---|---|---|---|
+| Skim fuel | `gasGiants > 0` | 2 days | every ship `fuel = 1`, +2 supplies |
+| Mine belt | `belts > 0` | 3 days | +1 supply |
+| Field repairs | always | 4 days | ships under 0.70 hull → `min(0.70, hull+0.15)` |
+| Dock at port | A/B starport, not enemy | 5 days | hull/fuel = 1, missiles to class max, supplies = 8 |
+
+Supplies cap at 8; hull/fuel are **0..1 fractions**; missiles are counts
+(`MISSMAX` = BB 5 / CA 4 / DD 2, matching `fleet0`). Each action advances
+`camp.day`, saves, calls `setCampaign`, and returns `{note, readout}`; the
+battle block logs the note and updates the sysbar's **Day / Supplies / Hull**
+readout (`campReadout`). Raiding an enemy A/B port is a **battle** and stays
+deferred.
+
+**Phase-5 fix carried here:** the no-supply jump penalty used
+`Math.round(hull * 0.9)` which, on a 0..1 fraction, rounds back to 1 — a no-op.
+It now does `hull = max(0, hull - 0.1)`.
+
+Verified in-browser (seed 12345): Terra Nova (gasGiants 2) → Sun + Mercury +
+Jupiter + Saturn + their moons (11 bodies), activities Skim/Mine/Repair (no
+port: enemy C-port); Skim takes supplies 6→8 (capped), day +2, all fuel full;
+Quar (neutral B, 1 gas giant) → Sun + Venus + Jupiter (+moons, 7 bodies) and
+offers Dock, which restores a 0.4-hull/0.2-fuel/0-missile fleet to full +5
+days; Field repairs lifts a 0.5 ship to 0.65→0.70 and leaves a 0.9 ship
+untouched; a real proximity jump into Sheyou shows a different body count (8).
+Clean console.
+
 ## Phase 5 — jumping (done, 2026-12-24)
 
 `jumpTo(dest)` in the star-map block advances the campaign along a lane. The
