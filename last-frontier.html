@@ -2,6 +2,18 @@
 <!--
 Old light — change history (newest first). Current version: 14.
 
+In-system view + jump points, 2026-12-24: campaign Phase 4. Entering a system from the
+  star map ("Enter system", or a jump destination later) drops the fleet into the slow-sea
+  solar system (the battle block's solo sandbox) as the in-system view. One jump point per
+  neighbouring system is placed around the Sun at the real bearing to that neighbour
+  (hex direction on the map), at ~640 ls - the open Mars-Jupiter annulus so no planet
+  orbit fouls it - staggered in radius so near-parallel lanes stay apart. Each gate is a
+  labelled diamond with a 15-ls dashed arrival ring; the fleet arrives at its entry gate
+  facing inward (or below the Sun in the start system). A sysbar names the system and arms
+  "Jump -> <name>" when the flagship is within 15 ls of a gate; "Star map" returns. All
+  interface-only - the Sim class is untouched; window.game.beginSystem/leaveSystem drive it,
+  window.Campaign.enter wires the star-map side. Jumping (advancing the campaign) is next.
+
 Campaign state, 2026-12-24: campaign Phase 3. New campaign / Resume on the title card.
   A seed picks a far-apart pair either side of the map - an enemy home to start from and
   your home to reach, 8-12 jumps apart (Chronor->Regina as the fallback anchor). Carries
@@ -356,6 +368,20 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor
 <div id="mapbox">
   <canvas id="map" aria-label="Tactical map. Click empty space to set a course, click an enemy formation to attack it."></canvas>
   <ul id="log" aria-live="polite"></ul>
+  <style>
+  #sysbar{position:fixed;left:50%;bottom:54px;transform:translateX(-50%);z-index:40;display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:8px 12px;font-family:Saira,system-ui,sans-serif;white-space:nowrap}
+  #sysbar .lab{color:var(--dim);font-size:12px}
+  #sysbar b{color:var(--sig);font-weight:600;letter-spacing:.03em}
+  #sysbar button{background:#0c1824;border:1px solid var(--line);color:var(--ink);font:inherit;font-size:13px;padding:6px 12px;border-radius:2px;cursor:pointer}
+  #sysbar button:hover:not(:disabled){border-color:var(--own);color:var(--own)}
+  #sysbar button:disabled{opacity:.4;cursor:default}
+  #sysbar #sysjump:not(:disabled){border-color:var(--sig);color:var(--sig)}
+  </style>
+  <div id="sysbar" hidden>
+    <span class="lab">System</span> <b id="sysname"></b>
+    <button id="sysjump" disabled>Fly to a jump point</button>
+    <button id="sysmap">Star map</button>
+  </div>
   <div id="card"><div>
     <h2 id="ctitle">You are seeing the past</h2>
     <div id="cbody">
@@ -1165,6 +1191,57 @@ function begin(sc, rec) {
 }
 function say(text, cls) { feed.push([text,cls]); if (feed.length > 5) feed.shift(); $('log').innerHTML = feed.map(([t,c]) => `<li class="${c}">${t}</li>`).join(''); }
 const now = () => sim.t+frac;
+// ---- campaign: the in-system view, jump points and leaving (interface only; the Sim class is untouched) ----
+let campaignSys = null;
+const SYS_R = 640;   // jump-point radius from the Sun, chosen to sit in the open Mars-Jupiter annulus (no planet orbit circle there)
+function placeFleet(px, py, h) {   // translate the player's formations to (px,py); if h given, face that way
+  const g0 = sim.groups.find(g => !g.side); if (!g0) return;
+  const dx = px - g0.x, dy = py - g0.y;
+  for (const g of sim.groups) { if (g.side) continue;
+    g.x += dx; g.y += dy;
+    if (h != null) { g.h = g.f = g.face = h; g.vx = g.v*Math.cos(h); g.vy = g.v*Math.sin(h); g.order = {type:'course', h}; }
+    for (const e of g.hist) { e.x += dx; e.y += dy; if (h != null) { e.h = h; e.vx = g.vx; e.vy = g.vy; } }
+  }
+}
+function beginSystem(opts) {        // opts: {systemId, name, neighbours:[{id,name,angle}], entryId, goalId, onJump, onLeave}
+  begin('solo');                   // the slow-sea sandbox: the solar system, no enemy
+  const sun = sim.bodies[0];
+  campaignSys = { ...opts, jumps: (opts.neighbours || []).map((n, i) => {
+    const rr = SYS_R + (i % 2) * 70;                       // stagger so near-parallel lanes do not overlap (both radii stay in the clean annulus)
+    return { id: n.id, name: n.name, a: n.angle, x: sun.x0 + rr * Math.cos(n.angle), y: sun.y0 + rr * Math.sin(n.angle) };
+  }), near: null };
+  const entry = opts.entryId ? campaignSys.jumps.find(j => j.id === opts.entryId) : null;
+  if (entry) placeFleet(entry.x, entry.y, Math.atan2(sun.y0 - entry.y, sun.x0 - entry.x));   // arrive at that gate, facing inward
+  else placeFleet(sun.x0, sun.y0 + 360, -Math.PI / 2);                                       // start system: below the Sun, facing in
+  $('card').hidden = true; if (window.StarMap) window.StarMap.hide();
+  const bar = $('sysbar'); if (bar) { bar.hidden = false; $('sysname').textContent = opts.name || opts.systemId || ''; }
+  auto = true; look(); fit(1); ui(); syncSysbar();
+}
+function leaveSystem() { campaignSys = null; const bar = $('sysbar'); if (bar) bar.hidden = true; }
+function nearestJump() {            // the flagship formation within 15 ls of a jump point (true position, like the ESCAPE rule)
+  if (!campaignSys) return null;
+  const g = sim.flag(0) || sim.groups[0]; let best = null, bd = 15;
+  for (const j of campaignSys.jumps) { const d = Math.hypot(g.x - j.x, g.y - j.y); if (d < bd) { bd = d; best = j; } }
+  return best;
+}
+function syncSysbar() {
+  if (!campaignSys) return;
+  campaignSys.near = nearestJump();
+  const jb = $('sysjump'); if (!jb) return;
+  if (campaignSys.near) { jb.disabled = false; jb.textContent = 'Jump \u2192 ' + campaignSys.near.name; }
+  else { jb.disabled = true; jb.textContent = 'Fly to a jump point'; }
+}
+function drawJumps() {
+  if (!campaignSys) return;
+  for (const j of campaignSys.jumps) {
+    const s = toScr(j.x, j.y), near = campaignSys.near && campaignSys.near.id === j.id, col = near ? SIG : '#8fd0ff', rr = near ? 13 : 10;
+    cx.strokeStyle = col; cx.globalAlpha = near ? 1 : .8; cx.lineWidth = near ? 2 : 1.4;
+    cx.beginPath(); cx.moveTo(s[0], s[1] - rr); cx.lineTo(s[0] + rr, s[1]); cx.lineTo(s[0], s[1] + rr); cx.lineTo(s[0] - rr, s[1]); cx.closePath(); cx.stroke();
+    cx.beginPath(); cx.arc(s[0], s[1], 2.5, 0, 7); cx.fillStyle = col; cx.fill();
+    const pr = 15 * cam.s; if (pr > 6) { cx.globalAlpha = .28; cx.setLineDash([3, 5]); cx.beginPath(); cx.arc(s[0], s[1], pr, 0, 7); cx.stroke(); cx.setLineDash([]); }
+    cx.globalAlpha = 1; label('jump \u2192 ' + j.name, s[0], s[1] - rr - 7, col, 'center', 13);
+  }
+}
 // ------------------------------------------------------------- the flagship's picture
 let coastT = -1e9, coastP = null, coastW = 0;   // the enemies' gravity coast paths: one pass per formation, reused for a while
 function look() {               // build the flagship's picture of the battle
@@ -1501,6 +1578,7 @@ function fit(k) {
   else for (const p of seen) if (p.n) { pts.push([p.x,p.y]); if (p.g.side) pts.push(sel.length ? [guess(p).x,guess(p).y] : [p.px,p.py]); else { const a = ahead(p.g.id); if (a) pts.push([a.x,a.y]); } }
   if (sim.solo) { const su = sim.bodyAt(sim.bodies[0], sim.t);   // the sandbox frames your fleet with the inner system; zoom out for the giants
     for (const b of sim.bodies) { const o = sim.bodyAt(b, sim.t); if (Math.hypot(o.x-su.x, o.y-su.y) <= 650) pts.push([o.x,o.y]); } }
+  if (campaignSys) for (const j of campaignSys.jumps) pts.push([j.x, j.y]);   // keep every gate in view when traversing a system
   for (const [x,y] of pts) { x0=Math.min(x0,x); x1=Math.max(x1,x); y0=Math.min(y0,y); y1=Math.max(y1,y); }
   if (!pts.length) return;
   const pad = 0;      // the ship list is in its own column now, not over the map
@@ -1634,6 +1712,7 @@ function draw(rt) {
     paintBody(b, s0[0], s0[1], r);
     if (r > 4) label(b.name, s0[0], s0[1]-r-7-(RINGS[b.name]?r*0.4:0), '#6f8aa0', 'center', 13);
   }
+  drawJumps();   // campaign jump points (interface overlay)
   // where each enemy could be by now, or by the time the drafted order arrives
   const extra = wait(), planning = sel.length > 0;
   for (const p0 of seen) if (p0.g.side && p0.n && (p0.age+extra)*cam.s*p0.v > 8) {
@@ -1787,6 +1866,7 @@ function frame(rt) {
   if (r) { frac += dt*r; const stop = performance.now()+35; while (frac >= 1) { sim.step(); frac -= 1; if (show && show.orders[show.k] && show.orders[show.k].t <= sim.t) { frac = 0; look(); hold(rt); break; } if (performance.now() > stop) { frac %= 1; break; } } }
   look(); readNews(); watchChanges(); watch(rt); replan(rt); if (auto) fit(1-Math.exp(-dt*4)); draw(rt);
   if (view.id !== flagId) { if (view.id > flagId) say('Flag transferred to the '+sim.groups[view.id].name.toLowerCase()+'.', 'sig'); flagId = view.id; }
+  if (campaignSys) syncSysbar();
   if (rt-uiAt > 250) {
     uiAt = rt; etaT = contact(); ui();
     const lv = sim.ai[1] ? LEVEL(sim.ai[1].skill) : 0; if (sim.ai[1] && sim.ai[1].learns && lv > told && !show) { told = lv; say(['','The enemy has stopped charging straight in.','The enemy is massing and feinting now.','The enemy has your measure. Break your habits.'][lv], 'sig'); } $('clock').textContent = hms(view.t);
@@ -1823,7 +1903,9 @@ $('mine').hidden = !lastTape(); advise(); begin('even'); $('review').hidden = fa
 $('newton').onclick = () => $('newton').setAttribute('aria-pressed', $('newton').getAttribute('aria-pressed') !== 'true');
 new ResizeObserver(([e]) => document.body.style.setProperty('--hh', e.target.offsetHeight+'px')).observe($('hdr'));
 for (const [b,cls] of [['pl','openL'],['pr','openR']]) $(b).onclick = () => $(b).setAttribute('aria-pressed', document.body.classList.toggle(cls));
-window.game = {get sim(){return sim}, get seen(){return seen}, get myIds(){return myIds}, setRate};
+window.game = {get sim(){return sim}, get seen(){return seen}, get myIds(){return myIds}, setRate, beginSystem, leaveSystem, get campaignSys(){return campaignSys}};
+const sj = $('sysjump'); if (sj) sj.onclick = () => { if (campaignSys && campaignSys.near && campaignSys.onJump) campaignSys.onJump(campaignSys.near.id); };
+const smb = $('sysmap'); if (smb) smb.onclick = () => { if (campaignSys && campaignSys.onLeave) campaignSys.onLeave(); else leaveSystem(); };
 }
 </script>
 
@@ -1863,7 +1945,7 @@ window.game = {get sim(){return sim}, get seen(){return seen}, get myIds(){retur
   <canvas id="skymap"></canvas>
   <div id="sm-top">
     <h2>Spinward Marches</h2><span class="sub" id="sm-sub"></span><span class="sp"></span>
-    <button id="sm-export" hidden>Export</button><button id="sm-import">Import</button><button id="sm-fit">Fit</button><button id="sm-close">Close</button>
+    <button id="sm-enter" hidden>Enter system</button><button id="sm-export" hidden>Export</button><button id="sm-import">Import</button><button id="sm-fit">Fit</button><button id="sm-close">Close</button>
   </div>
   <div id="sm-hud" hidden></div>
   <div id="sm-info" hidden></div>
@@ -2051,7 +2133,8 @@ function importCampaign(file) {
 }
 function refreshButtons() { const rb = $('resumecamp'); if (rb) rb.hidden = !loadSaved(); const ex = $('sm-export'); if (ex) ex.hidden = !camp; }
 function hud() {
-  const box = $('sm-hud'); if (!box) return;
+  const box = $('sm-hud'), en = $('sm-enter'); if (en) en.hidden = !camp;
+  if (!box) return;
   if (!camp) { box.hidden = true; return; }
   box.hidden = false;
   const here = byId.get(camp.pos), goal = byId.get(camp.goal), jg = goalDist.get(camp.pos);
@@ -2067,10 +2150,23 @@ const rbtn = $('resumecamp'); if (rbtn) rbtn.onclick = resume;
 $('sm-export').onclick = exportCampaign;
 $('sm-import').onclick = () => $('sm-file').click();
 $('sm-file').onchange = e => { if (e.target.files[0]) importCampaign(e.target.files[0]); e.target.value = ''; };
+// ---- entering a system / jumping ----
+function enterSystem(id) {
+  id = id || (camp && camp.pos); if (!id || !camp || !window.game || !window.game.beginSystem) return;
+  const here = byId.get(id); if (!here) return;
+  const neighbours = (adj.get(id) || []).map(nid => { const nb = byId.get(nid);
+    return { id: nid, name: nb.name, angle: Math.atan2(wy(nb) - wy(here), wx(nb) - wx(here)) }; });
+  const entryId = (camp.entryLane && neighbours.some(n => n.id === camp.entryLane)) ? camp.entryLane : null;
+  window.game.beginSystem({ systemId: id, name: here.name, neighbours, entryId, goalId: camp.goal,
+    onJump: dest => jumpTo(dest), onLeave: backToMap });
+}
+function backToMap() { if (window.game && window.game.leaveSystem) window.game.leaveSystem(); setCampaign(camp); openView(camp.pos); }
+function jumpTo(dest) { /* Phase 5 fills this in */ backToMap(); }
+const eb = $('sm-enter'); if (eb) eb.onclick = () => enterSystem();
 refreshButtons();
 
 window.StarMap = { show, hide, draw, setRoute: ids => { route = ids || []; draw(); }, select: id => showInfo(byId.get(id)), MAP, toHome };
-window.Campaign = { create: newCampaign, resume, load: loadSaved, save, export: exportCampaign, get state() { return camp; }, setCampaign };
+window.Campaign = { create: newCampaign, resume, load: loadSaved, save, export: exportCampaign, enter: enterSystem, get state() { return camp; }, setCampaign };
 }
 </script>
 </body>

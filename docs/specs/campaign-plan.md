@@ -121,6 +121,38 @@ travelled route (wired in Phase 3). Verified in the browser: fits the whole
 sector, Chronor reads "14 jumps to Regina", no console errors, battle still
 boots behind the overlay.
 
+## Phase 4 — in-system view + jump points (done, 2026-12-24)
+
+The battle block gains an interface-only campaign layer (the `Sim` class is
+untouched). `window.game.beginSystem(opts)` starts the slow-sea solo sandbox
+(the full solar system, no enemy) as the **in-system view**, and places
+**one jump point per neighbouring system** around the Sun at the real bearing
+to that neighbour — `Math.atan2(wy(nb)-wy(here), wx(nb)-wx(here))`, the hex
+direction on the star map — so the gate you fly to lines up with where that
+system sits on the map. Gates sit at **~640 ls** (the open Mars–Jupiter
+annulus, where no planet's orbit circle falls, so a gate never fouls a body)
+with a ±70 ls radius stagger so near-parallel lanes don't overlap. Each is a
+labelled diamond with a **15-ls dashed arrival ring**. The fleet arrives at
+its **entry gate** (the lane it jumped in by) facing inward; in the start
+system it begins just below the Sun facing in. `fit()` keeps every gate in
+frame while traversing.
+
+A **sysbar** (system name, Jump button, Star map button) overlays the battle
+view; `nearestJump()` arms **"Jump → <name>"** when the flagship formation is
+within 15 ls of a gate (true position, like the ESCAPE rule), checked each
+frame. "Star map" calls `leaveSystem()` and returns to the overlay with the
+campaign intact. Star-map side: `enterSystem(id)` builds the neighbour
+bearings and calls `beginSystem`; an **"Enter system"** button appears in the
+star-map bar in campaign mode; `jumpTo(dest)` is a Phase-5 stub (returns to
+the map for now). Verified in-browser (seed 12345, Terra Nova): entering
+shows 22 bodies + 4 labelled gates (Sheyou/Mizan-fel/Sansibar/Asmodeus) at
+distinct bearings, fleet below the Sun; moving the flagship onto the Asmodeus
+gate arms "Jump → Asmodeus"; "Star map" restores the campaign (pos 0511,
+12 jumps home); clean console.
+
+Jumping (advancing the campaign — consuming the gate, moving `pos`, spending
+a supply, re-deriving reachability) is **Phase 5**.
+
 ## Phase 3 — campaign state, endpoints, save (done, 2026-12-24)
 
 `window.Campaign` (in the star-map block): seeded `mulberry32` RNG picks a
@@ -136,7 +168,7 @@ marker, goal, travelled route and the lit jump-lanes to reachable
 neighbours, plus a campaign HUD. Verified in-browser: seed 12345 →
 Terra Nova (enemy) → Pixie (home), 12 jumps, deterministic on repeat; a
 different seed gives a different pair; Resume round-trips; clean console.
-Entering a system (Phase 4) and jumping (Phase 5) are next.
+Entering a system (Phase 4) and jumping (Phase 5) are next. (Phase 4 done.)
 
 ## Phase 1 — map pipeline (done, 2026-12-24)
 
