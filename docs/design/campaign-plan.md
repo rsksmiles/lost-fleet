@@ -81,7 +81,9 @@ Pushed back on purpose (`campaign.md` steps 4–8). In rough build order:
   battle; a formation within 15 ls of a jump point can **ESCAPE** (the merge /
   leave-behind mechanic, sharing the 15-ls path with the Jump control). This is
   where the real `camp.fleet` (carried hull / missiles / fuel) wires into the
-  in-system formations, and where **raiding an enemy A/B port** lives.
+  in-system formations, and where **raiding an enemy A/B port** lives. The
+  assemble / Hold / Deploy orders and the "left behind = lost" rule are designed
+  in [`rendezvous-orders.md`](rendezvous-orders.md).
 - **Campaign learning admiral** (step 6).
 - **Win/lose + route replay** (step 7) — the ★ Home banner is a placeholder;
   proper scoring (ships brought home, days taken) and a replay of the route go
