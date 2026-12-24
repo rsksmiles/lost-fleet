@@ -121,6 +121,23 @@ travelled route (wired in Phase 3). Verified in the browser: fits the whole
 sector, Chronor reads "14 jumps to Regina", no console errors, battle still
 boots behind the overlay.
 
+## Phase 3 — campaign state, endpoints, save (done, 2026-12-24)
+
+`window.Campaign` (in the star-map block): seeded `mulberry32` RNG picks a
+far-apart pair either side — an **enemy** home to start from and a **home**
+world (naval base or A/B starport) to reach, **8–12 jumps** apart; falls
+back to the Chronor→Regina anchors (14). State carries `day`, `supplies`
+(6, max 8), `pos`, `startId`, `goal`, `visited` (the travelled route) and
+`fleet` (26 ships: 4 BB / 9 CA / 13 DD, each with hull, missiles, fuel).
+Saved to `localStorage['oldlight-campaign']` after every action; Export
+downloads JSON, Import reads it back. Title card gains **New campaign** and
+**Resume** (shown only when a save exists). The map renders the fleet
+marker, goal, travelled route and the lit jump-lanes to reachable
+neighbours, plus a campaign HUD. Verified in-browser: seed 12345 →
+Terra Nova (enemy) → Pixie (home), 12 jumps, deterministic on repeat; a
+different seed gives a different pair; Resume round-trips; clean console.
+Entering a system (Phase 4) and jumping (Phase 5) are next.
+
 ## Phase 1 — map pipeline (done, 2026-12-24)
 
 `build-map.js` reads `data/spinward-{A,B,C,E,F,G}.tab` and writes

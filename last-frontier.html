@@ -2,6 +2,16 @@
 <!--
 Old light — change history (newest first). Current version: 14.
 
+Campaign state, 2026-12-24: campaign Phase 3. New campaign / Resume on the title card.
+  A seed picks a far-apart pair either side of the map - an enemy home to start from and
+  your home to reach, 8-12 jumps apart (Chronor->Regina as the fallback anchor). Carries
+  day, supplies (6, max 8), current system, the route visited and the fleet (26 ships with
+  hull, missiles and fuel). Saved to localStorage after every action, with Export/Import
+  (JSON) in the star-map bar. The map now shows your fleet's marker, the goal, the route
+  travelled and the lit jump lanes to reachable neighbours, with a campaign HUD. Still
+  separate from the battle block; window.Campaign drives it. Entering a system and jumping
+  are the next phases.
+
 Star map, 2026-12-24: campaign Phase 2. A full-screen Spinward Marches star map, in its
   own script block and overlay, reading window.LF_MAP from data/map.js (built by
   build-map.js from real Traveller data; see docs/specs/campaign-plan.md). Systems at
@@ -356,8 +366,8 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor
     <p id="advice"></p>
     <div class="row start"><button id="newton" aria-pressed="true" title="Rule set 3: the slow sea - 0.10c cruise, less fuel, longer battles. Off means rule set 2, as before.">Slow sea</button><button class="go" data-sc="even">Even fight</button><button class="go" data-sc="hard">Outnumbered</button><button class="go" data-sc="solo" title="No enemy: just your three formations and the solar system, for trying orbits and slingshots. Always the slow sea.">Empty sea</button><button id="forget" hidden>Reset the learner</button></div>
     <div class="row"><button id="review" hidden>Look at the map</button></div>
-    <p id="camplabel">Campaign</p>
-    <div class="row"><button id="tomap" class="go" title="Open the Spinward Marches star map">Star map</button></div>
+    <p id="camplabel">Campaign — trapped behind enemy lines; bring the fleet home</p>
+    <div class="row"><button id="newcamp" class="go" title="Start a new campaign from a random enemy home system">New campaign</button><button id="resumecamp" class="go" hidden title="Resume your saved campaign">Resume</button><button id="tomap" title="Browse the Spinward Marches star map">Browse map</button></div>
     <p id="replabel">Watch a replay</p>
     <div class="row" id="replays"><button data-rep="claude">Claude's battle (earlier rules)</button><button data-rep="last" id="mine" hidden>Your last battle</button></div>
   </div></div>
@@ -1838,6 +1848,13 @@ window.game = {get sim(){return sim}, get seen(){return seen}, get myIds(){retur
 #sm-info dt{color:var(--dim)}
 #sm-info dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
 #sm-info .goal{margin-top:9px;padding-top:8px;border-top:1px solid var(--line);color:var(--sig)}
+#sm-info .reach{margin-top:8px;color:var(--own)}
+#sm-hud{position:absolute;top:50px;left:14px;width:214px;background:var(--panel);border:1px solid var(--line);border-radius:3px;padding:11px 14px;font-size:13px;line-height:1.5}
+#sm-hud h3{margin:0 0 7px;font-size:14px;color:var(--sig);letter-spacing:.05em;text-transform:uppercase}
+#sm-hud dl{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin:0}
+#sm-hud dt{color:var(--dim)}
+#sm-hud dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+#sm-hud .hint{margin-top:8px;color:var(--dim);font-size:11.5px;line-height:1.45}
 #sm-legend{position:absolute;left:14px;bottom:62px;font-size:12px;color:var(--dim);line-height:1.7;pointer-events:none}
 #sm-legend b{color:var(--ink);font-weight:600}
 #sm-note{position:absolute;left:14px;bottom:12px;right:14px;font-size:10.5px;color:#55707f;pointer-events:none}
@@ -1846,9 +1863,11 @@ window.game = {get sim(){return sim}, get seen(){return seen}, get myIds(){retur
   <canvas id="skymap"></canvas>
   <div id="sm-top">
     <h2>Spinward Marches</h2><span class="sub" id="sm-sub"></span><span class="sp"></span>
-    <button id="sm-fit">Fit</button><button id="sm-close">Close</button>
+    <button id="sm-export" hidden>Export</button><button id="sm-import">Import</button><button id="sm-fit">Fit</button><button id="sm-close">Close</button>
   </div>
+  <div id="sm-hud" hidden></div>
   <div id="sm-info" hidden></div>
+  <input id="sm-file" type="file" accept="application/json" hidden>
   <div id="sm-legend"></div>
   <div id="sm-note">The Traveller game in all forms is owned by Mongoose Publishing. Traveller is a registered trademark of Mongoose Publishing. Map data from travellermap.com. Unofficial, non-commercial.</div>
 </div>
@@ -1879,7 +1898,7 @@ function jumpsFrom(goal) {
 }
 const toHome = MAP ? jumpsFrom(MAP.anchors.home) : new Map();
 
-let cam = { x: 0, y: 0, s: 1 }, sel = null, W = 0, Hh = 0, dpr = 1, fitted = false, route = [];
+let cam = { x: 0, y: 0, s: 1 }, sel = null, W = 0, Hh = 0, dpr = 1, fitted = false, route = [], camp = null, reach = new Set(), goalDist = toHome;
 const SX = X => (X - cam.x) * cam.s + W / 2, SY = Y => (Y - cam.y) * cam.s + Hh / 2;
 
 function resize() { const b = wrap.getBoundingClientRect(); W = b.width; Hh = b.height; dpr = Math.min(2, devicePixelRatio || 1); cvs.width = W * dpr; cvs.height = Hh * dpr; }
@@ -1916,10 +1935,27 @@ function draw() {
     if (icons) drawIcons(s, X, Y);
     if (names && (s.important || cam.s > 1.35)) { ctx.fillStyle = C.ink; ctx.globalAlpha = .72; ctx.font = '9px Saira,sans-serif'; ctx.textAlign = 'center'; ctx.fillText(s.name, X, Y + r + 11); ctx.globalAlpha = 1; }
   }
-  for (const [key, color, lab] of [['enemy', C.foe, 'enemy home'], ['home', C.own, 'home']]) {
-    const s = byId.get(MAP.anchors[key]); if (!s) continue; const X = SX(wx(s)), Y = SY(wy(s));
-    ctx.beginPath(); ctx.strokeStyle = color; ctx.lineWidth = 1.5; ctx.arc(X, Y, 8, 0, 7); ctx.stroke();
-    ctx.fillStyle = color; ctx.font = '10px Saira,sans-serif'; ctx.textAlign = 'center'; ctx.fillText(s.name + ' \u00b7 ' + lab, X, Y - 12);
+  if (camp) {
+    const here = byId.get(camp.pos);
+    if (here) { const hx = SX(wx(here)), hy = SY(wy(here));
+      for (const nid of reach) { const n = byId.get(nid); if (!n) continue; const nx = SX(wx(n)), ny = SY(wy(n));
+        ctx.strokeStyle = C.own; ctx.globalAlpha = .5; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(nx, ny); ctx.stroke();
+        ctx.globalAlpha = .85; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(nx, ny, 6, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; } }
+    const mark = (id, color, lab, r) => { const s = byId.get(id); if (!s) return; const X = SX(wx(s)), Y = SY(wy(s));
+      ctx.beginPath(); ctx.strokeStyle = color; ctx.lineWidth = 1.5; ctx.arc(X, Y, r, 0, 7); ctx.stroke();
+      ctx.fillStyle = color; ctx.font = '10px Saira,sans-serif'; ctx.textAlign = 'center'; ctx.fillText(s.name + ' \u00b7 ' + lab, X, Y - r - 4); };
+    mark(camp.goal, C.own, 'home', 9);
+    if (camp.startId !== camp.pos) mark(camp.startId, C.foe, 'start', 7);
+    if (here) { const hx = SX(wx(here)), hy = SY(wy(here));
+      ctx.beginPath(); ctx.fillStyle = C.sig; ctx.arc(hx, hy, 4.5, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.strokeStyle = C.sig; ctx.lineWidth = 1.5; ctx.arc(hx, hy, 9, 0, 7); ctx.stroke();
+      ctx.fillStyle = C.sig; ctx.font = '11px Saira,sans-serif'; ctx.textAlign = 'center'; ctx.fillText('your fleet', hx, hy - 13); }
+  } else {
+    for (const [key, color, lab] of [['enemy', C.foe, 'enemy home'], ['home', C.own, 'home']]) {
+      const s = byId.get(MAP.anchors[key]); if (!s) continue; const X = SX(wx(s)), Y = SY(wy(s));
+      ctx.beginPath(); ctx.strokeStyle = color; ctx.lineWidth = 1.5; ctx.arc(X, Y, 8, 0, 7); ctx.stroke();
+      ctx.fillStyle = color; ctx.font = '10px Saira,sans-serif'; ctx.textAlign = 'center'; ctx.fillText(s.name + ' \u00b7 ' + lab, X, Y - 12);
+    }
   }
   if (sel) { const s = byId.get(sel); if (s) { const X = SX(wx(s)), Y = SY(wy(s)); ctx.beginPath(); ctx.strokeStyle = C.sig; ctx.lineWidth = 1.5; ctx.arc(X, Y, 10, 0, 7); ctx.stroke(); } }
   ctx.restore();
@@ -1939,13 +1975,15 @@ function pick(mx, my) {
 function showInfo(s) {
   sel = s ? s.id : null; const box = $('sm-info');
   if (!s) { box.hidden = true; draw(); return; }
-  const jg = toHome.has(s.id) ? toHome.get(s.id) : null;
+  const jg = goalDist.has(s.id) ? goalDist.get(s.id) : null;
+  const goalName = (camp ? byId.get(camp.goal) : byId.get(MAP.anchors.home)).name;
   box.hidden = false; box.className = s.side;
   box.innerHTML = `<h3>${s.name}</h3><div class="id">${s.id} \u00b7 ${s.side}${s.important ? ' \u00b7 key system' : ''}</div>`
     + `<dl><dt>Starport</dt><dd>${s.starport}</dd><dt>Population</dt><dd>${s.population}</dd>`
     + `<dt>Gas giants</dt><dd>${s.gasGiants}</dd><dt>Belts</dt><dd>${s.belts}</dd>`
     + `<dt>Naval base</dt><dd>${s.navalBase ? 'yes' : 'no'}</dd></dl>`
-    + (jg != null ? `<div class="goal">${jg === 0 ? 'This is ' + byId.get(MAP.anchors.home).name : jg + ' jump' + (jg > 1 ? 's' : '') + ' to ' + byId.get(MAP.anchors.home).name}</div>` : '');
+    + (jg != null ? `<div class="goal">${jg === 0 ? 'This is ' + goalName : jg + ' jump' + (jg > 1 ? 's' : '') + ' to ' + goalName}</div>` : '')
+    + (camp && reach.has(s.id) ? `<div class="reach">Adjacent to your fleet \u2014 on your jump routes</div>` : '');
   draw();
 }
 // ---- interaction ----
@@ -1971,7 +2009,68 @@ window.addEventListener('keydown', e => { if (wrap.classList.contains('on') && e
 addEventListener('resize', () => { if (wrap.classList.contains('on')) { resize(); draw(); } });
 $('sm-legend').innerHTML = '<b>Sides</b> &nbsp;<span style="color:' + C.own + '">\u25cf home</span> &nbsp;<span style="color:' + C.foe + '">\u25cf enemy</span> &nbsp;<span style="color:' + C.dim + '">\u25cf neutral</span><br><b>Icons</b> &nbsp;A/B starport &nbsp;\u25b3 naval base &nbsp;gas giant &nbsp;\u22ef belt &nbsp;&nbsp;<b>Lanes</b> solid = jump, dashed = long jump';
 
+// ---------------- campaign state (separate from the battle sim) ----------------
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const CAMP_KEY = 'oldlight-campaign';
+function fleet0() { const mk = (cls, n, m) => Array.from({ length: n }, () => ({ cls, hull: 1, missiles: m, fuel: 1 })); return [...mk('BB', 4, 5), ...mk('CA', 9, 4), ...mk('DD', 13, 2)]; }
+function pickEndpoints(rng) {   // far-apart pair, either side, an 8-12 jump separation
+  const homes = systems.filter(s => s.side === 'home' && (s.navalBase || s.starport === 'A' || s.starport === 'B'));
+  const foes = systems.filter(s => s.side === 'enemy');
+  for (let t = 0; t < 500; t++) {
+    const h = homes[(rng() * homes.length) | 0]; if (!h) break;
+    const d = jumpsFrom(h.id), c = foes.filter(e => { const k = d.get(e.id); return k != null && k >= 8 && k <= 12; });
+    if (c.length) return { goal: h.id, start: c[(rng() * c.length) | 0].id };
+  }
+  return { goal: MAP.anchors.home, start: MAP.anchors.enemy };   // fallback: the named anchors (14 jumps)
+}
+function setCampaign(c) {
+  camp = c;
+  if (c) { route = c.visited.slice(); goalDist = jumpsFrom(c.goal); reach = new Set(adj.get(c.pos) || []); }
+  else { route = []; goalDist = toHome; reach = new Set(); }
+  hud(); draw();
+}
+function newCampaign(seed) {
+  if (!MAP) return;
+  const s = (seed >>> 0) || ((Math.random() * 2 ** 32) >>> 0), rng = mulberry32(s), ep = pickEndpoints(rng);
+  setCampaign({ version: 1, seed: s, day: 0, supplies: 6, pos: ep.start, startId: ep.start, goal: ep.goal, visited: [ep.start], fleet: fleet0() });
+  save(); openView(camp.pos);
+}
+function save() { if (!camp) return; try { localStorage.setItem(CAMP_KEY, JSON.stringify(camp)); } catch {} refreshButtons(); }
+function loadSaved() { try { const j = localStorage.getItem(CAMP_KEY); return j ? JSON.parse(j) : null; } catch { return null; } }
+function resume() { const c = loadSaved(); if (c && byId.has(c.pos)) { setCampaign(c); openView(c.pos); } }
+function openView(centerId) { show(); const s = centerId && byId.get(centerId); if (s) { cam.x = wx(s); cam.y = wy(s); cam.s = Math.max(cam.s, 1.25); } draw(); }
+function exportCampaign() {
+  if (!camp) return;
+  const a = document.createElement('a'), url = URL.createObjectURL(new Blob([JSON.stringify(camp, null, 2)], { type: 'application/json' }));
+  a.href = url; a.download = 'lost-fleet-campaign-day' + camp.day + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 3000);
+}
+function importCampaign(file) {
+  const r = new FileReader();
+  r.onload = () => { try { const c = JSON.parse(r.result); if (c && c.pos && c.goal && byId.has(c.pos)) { setCampaign(c); save(); openView(c.pos); } else alert('Not a valid campaign file.'); } catch { alert('Could not read that file.'); } };
+  r.readAsText(file);
+}
+function refreshButtons() { const rb = $('resumecamp'); if (rb) rb.hidden = !loadSaved(); const ex = $('sm-export'); if (ex) ex.hidden = !camp; }
+function hud() {
+  const box = $('sm-hud'); if (!box) return;
+  if (!camp) { box.hidden = true; return; }
+  box.hidden = false;
+  const here = byId.get(camp.pos), goal = byId.get(camp.goal), jg = goalDist.get(camp.pos);
+  box.innerHTML = `<h3>Campaign</h3><dl>`
+    + `<dt>Day</dt><dd>${camp.day}</dd><dt>Supplies</dt><dd>${camp.supplies}/8</dd>`
+    + `<dt>System</dt><dd>${here ? here.name : camp.pos}</dd><dt>Home</dt><dd>${goal ? goal.name : camp.goal}</dd>`
+    + `<dt>Jumps home</dt><dd>${jg == null ? '\u2013' : jg}</dd><dt>Fleet</dt><dd>${camp.fleet.length} ships</dd></dl>`
+    + `<div class="hint">Your fleet is at the lit marker; lit lanes are its jumps. Entering a system and jumping come next.</div>`;
+}
+// wiring
+const nbtn = $('newcamp'); if (nbtn) nbtn.onclick = () => newCampaign();
+const rbtn = $('resumecamp'); if (rbtn) rbtn.onclick = resume;
+$('sm-export').onclick = exportCampaign;
+$('sm-import').onclick = () => $('sm-file').click();
+$('sm-file').onchange = e => { if (e.target.files[0]) importCampaign(e.target.files[0]); e.target.value = ''; };
+refreshButtons();
+
 window.StarMap = { show, hide, draw, setRoute: ids => { route = ids || []; draw(); }, select: id => showInfo(byId.get(id)), MAP, toHome };
+window.Campaign = { create: newCampaign, resume, load: loadSaved, save, export: exportCampaign, get state() { return camp; }, setCampaign };
 }
 </script>
 </body>
