@@ -19,6 +19,8 @@ system, up to v14 — is recorded in the change-history comment at the top of
 - [Campaign Phase 5: Jumping](#campaign-phase-5-jumping--2026-12-24)
 - [Campaign Phase 6: Per-system bodies + activities](#campaign-phase-6-per-system-bodies--activities--2026-12-24)
 - [Campaign Phase 7: Assemble / rendezvous orders](#campaign-phase-7-assemble--rendezvous-orders--2026-12-24)
+- [Campaign Phase 8: Per-system layouts](#campaign-phase-8-per-system-layouts--2026-12-24)
+- [Campaign Phase 9: Tilted globe rendering](#campaign-phase-9-tilted-globe-rendering--2026-12-24)
 
 ---
 
@@ -237,5 +239,85 @@ Commit `4317e52`.
 ### How to test
 
 New campaign (seed 12345) → Enter → **Assemble at gate** (or click a gate). Confirm all three groups fly to a tight ring inside the gate's 15-ls zone and stop dead — no spin/flip-flop, bow steady, speed 0.00c, fuel ~94% after settling. Jump: the fleet emerges stopped and holding in a ~3.5-ls ring at the entry gate. Re-select the same gate while already holding in it: the plan preview stays within ~4.5 ls (no brake-arc loop) and pressing Send does not send them charging off. Clean console; `node` parse-check of all three script blocks passes 3/3.
+
+---
+
+## Campaign Phase 8: Per-system layouts — 2026-12-24
+
+Design note: [`design/system-layouts.md`](design/system-layouts.md).
+
+### What was built
+
+Each campaign system is now built from its **own** Traveller data instead of being a pruned copy of Sol. The inhabited world sits in its star's habitable ("goldilocks") zone, set by the real spectral class.
+
+**Build tooling:**
+- Modified `build-map.js` — `parseTab` now also pulls the full UWP digits (`size`, `atmo`, `hydro`), the raw `stars` column (spectral class), the `worldCount` (`W`) and the travel `zone` (Amber/Red), via a Traveller extended-hex parser; all written through to `map.systems`. Regenerated `data/map.json` + `data/map.js` (153 systems, 300 lanes; all distance checks still pass).
+
+**Game (`the-lost-fleet.html`):**
+- `Sim.buildSystem(sys)` (in the DOM-free `simcode` block, beside `mkBodies`) — a pure, id-seeded generator returning bodies in the engine's existing `{name,gm,r,p,orb,w,a}` shape, plus `tex`/`type`. It places: the star with a habitable-zone radius from its spectral class (O/B 520 … G 380 … M 235, ±subclass, clamped 210–540); the **main world in that zone**, textured by atmosphere + water (garden/ocean/desert/hot/ice); `gasGiants` giants beyond the frost line (860/1180/1520/1950 ls) each with 1–4 moons; and filler worlds up to the system's world count, split inner (hot) and outer (cold). The jump-gate annulus (580–760 ls) is kept clear of every orbit by construction. Seeds its own RNG from the id, so it never perturbs battle determinism.
+- Rewrote `shapeSystem(sys)` to call `sim.buildSystem` and rebuild `BODN`; `beginSystem`/`enterSystem` pass the full Traveller record as `opts.sys`.
+- Textures chosen by **type**: `paintBody` and the body-picker look up `DISC`/`RINGS`/`BODY_COL` by `b.tex || b.name`, so generated worlds reuse the baked maps and Sol battles (no `tex`) render unchanged. Added `Pluto` (`plutomap1k.jpg`) as the cold-ice map.
+- Removed the now-dead `GIANTS`/`TERRAS`/`MOONS` tables, the old prune `shapeSystem`, and the orphaned `hash32`.
+
+### Decisions made
+
+- **Generate, don't prune.** A per-system generator keyed on the id gives each system a distinct, repeatable layout while leaving the physics (`bodyAt`/`pull`/orbits/slingshots) untouched — the bodies just have different radii/masses/positions.
+- **Spectral class drives the goldilocks distance** (the heart of the note). Using the real `Stars` column makes the habitable zone authentic and visibly different per system; compressed so it never reaches the gate band.
+- **Keep the gate annulus (580–760) sacred.** The existing invariant (gates never foul an orbit) is preserved by clamping the HZ below it and placing giants above it; a Node test checks every body in every system.
+- **Textures by type, not name.** A four-line lookup change reuses the proven texture pipeline for arbitrarily-named worlds, and is a no-op for Sol battles.
+- **Full UWP re-extract** (vs. deriving from the few fields we had) — chosen for authentic world types and habitability; `map.js` grows modestly.
+
+### Known issues / TODOs
+
+- Phase B (visuals) not started: belt rings, a drawn HZ band, star colour/size by class, Amber/Red zone treatment.
+- Phase C (gameplay) not started: activities requiring proximity to the relevant body; habitable worlds as objectives.
+- `population`/`starport` affect only world *type*, not placement yet (a hostile main world is still drawn in the HZ).
+- Belts are counted toward the world-count maths but not yet drawn.
+
+### How to test
+
+```bash
+node build-map.js                                   # regenerate; expect 153 systems, 300 lanes, distance checks OK
+node /path/to/test-buildsystem.js                   # generator suite: ALL CHECKS PASSED across 153 systems
+#   (determinism, main world in HZ, gate band 580-760 clear, giant counts, no orphan moons)
+```
+
+In the browser: New campaign (seed 12345) → Enter. Terra Nova is a K2 dwarf → HZ ~325, garden main world in the zone, 2 giants + Mars-type inner worlds + a Pluto outer world. Jump to Sheyou (F4 → HZ ~465): a different layout with scorched inner Mercury worlds and a Jupiter. Zoom in: the Sun and planets render with their type textures; console is clean. Starting an **Empty sea** battle still shows the full, unchanged Sol.
+
+---
+
+## Campaign Phase 9: Tilted globe rendering — 2026-12-24
+
+### What was built
+
+Every planet, moon and sun is now drawn as if seen from **45° above its equator** — a 3/4 perspective — instead of the old flat, pole-on disc. The northern hemisphere and the polar cap face the viewer, with the equator pushed low and latitudes foreshortened as they recede toward the pole.
+
+**Game (`the-lost-fleet.html`):**
+- Rewrote `bakeDisc(img, size)` (the one-time equirectangular-map → disc bake). It now stacks ~96 horizontal bands whose vertical placement follows the orthographic `sin(lat − TILT)` curve and whose width is the circle's chord at that height, then closes the crown over the visible pole with the polar row sampled once. Result: latitudes −45°…+90° shown, correctly foreshortened, silhouette stays a clean sphere, no seam, no moiré.
+- Added one tunable constant, `TILT` (default `45°`), that dials the viewing elevation.
+- `paintBody`, the body-picker, the night-side terminator shading, and the rest of the pipeline are untouched — the discs are still square texture canvases drawn the same way.
+
+### Decisions made
+
+- **drawImage-only, by necessity.** Off `file://` Chrome throws on *both* `getImageData` (2D readback) and WebGL `texImage2D` (texture upload) for locally-loaded images, so a true per-pixel sphere warp is impossible while the game runs straight off disk. The band-stack is the best spherical look achievable with `drawImage` alone. (Confirmed both throws in-browser before committing to the approach.)
+- **Exact where it counts, approximate where it doesn't.** The vertical/visibility axis is geometrically correct (which latitudes are visible, and their foreshortening); only longitude curvature is skipped, and the existing limb-darkening gradient hides it. For bodies a few-to-tens of pixels across this reads as a convincing tilted globe.
+- **Close the crown with the polar row sampled once.** A first attempt pulled far-side content over the pole (visible seam); a second repeated the polar slice (venetian-blind moiré). Sampling the polar strip a single time, pole at the junction, removes both.
+- **One constant, not per-body.** A single `TILT` keeps every body consistent and is trivial to retune (e.g. to 30° for a gentler view).
+
+### Known issues / TODOs
+
+- Longitude lines do not curve (no left/right convergence toward the limb); only noticeable on a very large close-up of a high-detail body, and softened by the limb shading.
+- A faint latitude line can remain at the crown junction on the busiest textures (Moon, Jupiter); it reads as a polar feature rather than an artefact.
+- The planet's rotation/longitude shown is fixed (the central map strip); bodies do not spin.
+
+### How to test
+
+```bash
+# parse-check the three script blocks after editing
+node -e 'const h=require("fs").readFileSync("the-lost-fleet.html","utf8");
+  [...h.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].forEach((m,i)=>{try{new Function(m[1])}catch(e){console.log(i,e.message)}});'
+```
+
+In the browser: open `the-lost-fleet.html`, New campaign → Enter, and zoom into any planet. Each globe shows its northern hemisphere and polar cap from above (Earth-type worlds show the ice cap up top; gas giants show foreshortened bands), with the Sun-direction night side shaded on top. Console is clean. Verified against Earth/Mars/Jupiter/Moon discs and an in-game gas giant (Thengo V) with its moons.
 
 ---

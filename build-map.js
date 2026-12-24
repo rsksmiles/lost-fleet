@@ -26,21 +26,32 @@ function parseTab(text) {
   const head = lines[0].split('\t');
   const col = name => head.indexOf(name);
   const iHex = col('Hex'), iName = col('Name'), iUWP = col('UWP'),
-        iBases = col('Bases'), iPBG = col('PBG'), iAlleg = col('Allegiance');
+        iBases = col('Bases'), iPBG = col('PBG'), iAlleg = col('Allegiance'),
+        iZone = col('Zone'), iStars = col('Stars'), iW = col('W');
+  const EHEX = '0123456789ABCDEFGHJKLMNPQRSTUVWXYZ';            // Traveller extended hex (no I/O)
+  const ehex = c => Math.max(0, EHEX.indexOf(String(c || '0').toUpperCase()));
   return lines.slice(1).map(l => {
     const f = l.split('\t');
     const hex = f[iHex], uwp = f[iUWP] || '', pbg = f[iPBG] || '', bases = f[iBases] || '';
     const alleg = f[iAlleg] || '';
     const starport = uwp[0] || 'X';
+    const size = ehex(uwp[1]);                                // UWP: planetary diameter
+    const atmo = ehex(uwp[2]);                                // UWP: atmosphere
+    const hydro = ehex(uwp[3]);                               // UWP: hydrographics (surface water)
     const population = parseInt(uwp[4] || '0', 16) || 0;      // fifth char, hexadecimal
     const belts = parseInt(pbg[1] || '0', 10) || 0;          // PBG second digit
     const gasGiants = parseInt(pbg[2] || '0', 10) || 0;      // PBG third digit
+    const stars = (f[iStars] || '').trim();                  // spectral classes, e.g. "G8 V M1 V" -> sets the habitable zone
+    const worldCount = parseInt(f[iW] || '0', 10) || 0;      // W: total worlds in the system
+    const zoneC = (f[iZone] || '').trim();
+    const zone = zoneC === 'A' ? 'Amber' : zoneC === 'R' ? 'Red' : '';
     const navalBase = [...bases].some(c => NAVAL.has(c));
     const side = alleg.startsWith('Im') ? 'home' : alleg.startsWith('Zh') ? 'enemy' : 'neutral';
     const important = starport === 'A' || starport === 'B' || navalBase || population >= 9;
     const col2 = parseInt(hex.slice(0, 2), 10), row = parseInt(hex.slice(2, 4), 10);
     return { id: hex, name: f[iName], col: col2, row, cube: cube(col2, row),
-             starport, population, belts, gasGiants, navalBase, side, important };
+             starport, uwp, size, atmo, hydro, population, belts, gasGiants,
+             stars, worldCount, zone, navalBase, side, important };
   });
 }
 
@@ -251,7 +262,9 @@ const map = {
   jumpHexes: JUMP, anchors: { enemy: ANCHOR_ENEMY, home: ANCHOR_HOME },
   chokepoints: choke,
   systems: kept.map(w => ({ id: w.id, name: w.name, col: w.col, row: w.row, cube: w.cube,
-    starport: w.starport, population: w.population, belts: w.belts, gasGiants: w.gasGiants,
+    starport: w.starport, uwp: w.uwp, size: w.size, atmo: w.atmo, hydro: w.hydro,
+    population: w.population, belts: w.belts, gasGiants: w.gasGiants,
+    stars: w.stars, worldCount: w.worldCount, zone: w.zone,
     navalBase: w.navalBase, side: w.side, important: w.important })),
   lanes: lanes.map(L => ({ a: L.a, b: L.b, d: L.d, long: L.long }))
 };

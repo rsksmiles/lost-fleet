@@ -1,6 +1,38 @@
 <!DOCTYPE html>
 <!--
-The Lost Fleet — change history (newest first). Current version: 15.
+The Lost Fleet — change history (newest first). Current version: 17.
+
+Tilted globes, 2026-12-24: the planets are now seen from 45 degrees above their equator (a
+  3/4 perspective) instead of pole-on-flat, so the northern hemisphere and the polar cap face
+  the viewer. file:// forbids reading image pixels (getImageData AND WebGL texImage2D both throw
+  off disk), so a true per-pixel sphere warp is impossible and drawImage is the only primitive;
+  bakeDisc now fakes the tilt by stacking horizontal bands whose vertical place follows the
+  orthographic sin(lat - TILT) curve and whose width is the circle's chord there - exact in the
+  vertical/visibility axis (shows latitudes -45..+90, correctly foreshortened, silhouette stays a
+  clean sphere), with only longitude curvature approximated (hidden by the limb shading). The
+  crown over the visible pole is closed with the polar row sampled once, so there is no seam and
+  no moire. One tunable, TILT, dials the elevation. paintBody and the rest of the pipeline are
+  unchanged. Verified in-browser (Earth/Mars/Jupiter/Moon discs + an in-game gas giant with its
+  night-side shading), clean console.
+
+Per-system layouts, 2026-12-24: campaign Phase 8. Each campaign system is now built from
+  its OWN Traveller data instead of being a pruned copy of the solar system. build-map.js
+  re-extracts the full UWP (size, atmosphere, hydrographics), the Stars column (spectral
+  class), the world count and the travel zone into data/map.*. Sim.buildSystem(sys) - a
+  pure generator seeded from the system id, beside mkBodies in the DOM-free sim - returns
+  bodies in the engine's existing {name,gm,r,p,orb,w,a} shape, so bodyAt/pull/orbits/
+  slingshots are untouched. It sets the habitable ("goldilocks") zone from the real
+  spectral class (dim K/M dwarf draws in to ~250 ls, Sun-like G ~380, hot F/A out past
+  ~460), places the inhabited main world IN that zone textured by its air and water
+  (garden/ocean/desert/hot/ice), hangs the system's gas giants beyond the frost line with
+  moons, and fills the rest out to the world count - always keeping the jump-gate annulus
+  (580-760 ls) clear of every orbit. Textures are now chosen by world TYPE (b.tex), so the
+  generated worlds reuse the baked surface maps and the stand-alone battles still render the
+  full, unchanged solar system. Verified by a Node suite over all 153 systems (determinism,
+  goldilocks placement, gate band clear, giant counts, no orphan moons) and in-browser
+  (Terra Nova K2 -> HZ 325; Sheyou F4 -> HZ 465), clean console. Design: docs/design/
+  system-layouts.md. Phase B (belt rings, HZ band, star colour) and C (activities by
+  proximity) are still to come.
 
 Assemble / rendezvous orders, 2026-12-24: campaign Phase 7. A fleet can now be told to
   gather at a jump gate and hold there. Click a gate on the in-system map (or the sysbar
@@ -668,6 +700,84 @@ class Sim {
     mk('Triton',   .0004,  .9,  neptune, 24);
     return out;
   }
+  // Build ONE campaign system's bodies from its Traveller data, deterministically from the
+  // system id, in the exact {name,gm,r,p,orb,w,a} shape mkBodies makes - so bodyAt, pull,
+  // coastAll and the orbit/slingshot orders all work unchanged. The inhabited main world sits
+  // in the star's habitable ("goldilocks") zone, which is set by the real spectral class; gas
+  // giants lie beyond the frost line; filler worlds fill the system out to its world count; and
+  // the jump-gate annulus (SYS_R +- stagger, 580..760 ls) is kept clear of every orbit so a
+  // gate never collides with a planet. Textures are chosen by world TYPE (b.tex), not by name.
+  // Pure function of the system data: it seeds its own RNG from the id and never touches this.rnd.
+  buildSystem(sys) {
+    sys = sys || {};
+    let seed = (() => { let h = 2166136261; const s = String(sys.id || sys.name || 'X');
+      for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; })();
+    const rnd = () => { let a = seed = (seed + 0x6D2B79F5) | 0; a = Math.imul(a ^ a >>> 15, 1 | a); a = a + Math.imul(a ^ a >>> 7, 61 | a) ^ a; return ((a ^ a >>> 14) >>> 0) / 4294967296; };
+    const span = (lo, hi) => lo + rnd() * (hi - lo);
+    const EHEX = '0123456789ABCDEFGHJKLMNPQRSTUVWXYZ', ehex = c => Math.max(0, EHEX.indexOf(String(c == null ? '0' : c).toUpperCase()));
+    const uwp = sys.uwp || '';
+    const size  = sys.size  != null ? sys.size  : ehex(uwp[1]);
+    const atmo  = sys.atmo  != null ? sys.atmo  : ehex(uwp[2]);
+    const hydro = sys.hydro != null ? sys.hydro : ehex(uwp[3]);
+
+    // --- the star and its habitable zone, from the real spectral class --------------------
+    const star = (sys.stars || 'G2 V').trim();
+    const cls = (star.match(/[OBAFGKM]/i) || ['G'])[0].toUpperCase();
+    const subM = star.match(/[OBAFGKM]\s*(\d)/i), sub = subM ? +subM[1] : 5;    // 0 hot .. 9 cool within the class
+    const HZ0 = { O: 520, B: 520, A: 510, F: 460, G: 380, K: 300, M: 235 };
+    let hz = (HZ0[cls] != null ? HZ0[cls] : 380) + (4.5 - sub) * (cls === 'M' ? 6 : 10);
+    if (/\b(?:III|II|Ib|Ia|IV)\b/.test(star)) hz *= 1.22;                       // sub-giants and giants: wider zone
+    hz = Math.max(210, Math.min(540, hz));                                      // never reaches the gate annulus (inner edge 580)
+    const sunR = { O: 18, B: 18, A: 16, F: 15, G: 14, K: 12, M: 11 }[cls] || 14;
+    const sun = { name: 'Sun', gm: .25, r: sunR, x0: 0, y0: -400, p: null, orb: 0, w: 0, a: 0, tex: 'Sun', type: 'star', starClass: cls + sub, hz };
+    const out = [sun];
+    const mk = o => { const b = { name: o.name || null, gm: o.gm, r: o.r, tex: o.tex, type: o.type,
+      p: o.p || sun, orb: o.orb, a: rnd() * Math.PI * 2 };
+      b.w = Math.sqrt(b.p.gm / (b.orb * b.orb * b.orb)); out.push(b); return b; };
+
+    // world type (texture + label) from atmosphere, water and how warm the orbit is
+    const classify = (orb, at, hy, sz) => { const warm = orb / hz;
+      if (warm > 1.6)  return hy >= 1 ? ['Pluto', 'ice']   : ['Moon', 'ice'];     // cold outer
+      if (warm < 0.55) return at >= 8 ? ['Venus', 'hot']   : ['Mercury', 'hot'];  // scorched inner
+      if (at >= 10)    return ['Venus', 'hot'];                                     // exotic/corrosive air
+      if (at >= 4 && at <= 9 && hy >= 1 && sz >= 4) return ['Earth', 'garden'];     // breathable, watered: a garden world
+      if (hy >= 8)     return ['Earth', 'ocean'];
+      if (hy <= 1)     return ['Mars', 'desert'];
+      return ['Mars', 'temperate']; };
+
+    // --- the main (inhabited) world, placed in the goldilocks zone ------------------------
+    const [mtex, mtype] = classify(hz, atmo, hydro, Math.max(size, 4));
+    mk({ orb: hz * span(.96, 1.04), name: sys.name, tex: mtex, type: mtype,
+      r: Math.max(2.4, 1.8 + size * .34), gm: Math.max(.004, .003 + size * .0052) }).main = true;
+
+    // --- gas giants, beyond the frost line, each with a few moons -------------------------
+    const GI = [['Jupiter', 12, .09], ['Saturn', 10, .07], ['Uranus', 7, .045], ['Neptune', 7, .05]];
+    const GOR = [860, 1180, 1520, 1950], MOR = [18, 26, 36, 50];
+    const ng = Math.min(sys.gasGiants || 0, 4);
+    for (let i = 0; i < ng; i++) { const [gt, gr, ggm] = GI[i];
+      const g = mk({ orb: GOR[i] * span(.96, 1.05), gm: ggm, r: gr, tex: gt, type: 'giant' });
+      const nm = 1 + Math.floor(rnd() * (i < 2 ? 4 : 2));
+      for (let k = 0; k < nm; k++) mk({ p: g, orb: MOR[k] * span(.9, 1.1), gm: span(.0001, .0006), r: span(.5, 1.1), tex: 'Moon', type: 'moon' });
+    }
+
+    // --- filler worlds up to the system's world count, clear of the gate annulus ---------
+    let others = Math.min(6, Math.max(0, (sys.worldCount || 0) - 1 - (sys.belts || 0) - ng));
+    const innerLo = 150, innerHi = Math.max(170, hz - 70), outerBase = ng ? GOR[ng - 1] + 260 : 900;
+    const inN = Math.round(others * span(.3, .7)), outN = others - inN;
+    for (let i = 0; i < inN; i++) { const orb = span(innerLo, innerHi), sz = Math.floor(rnd() * 6);
+      const [tx, ty] = classify(orb, Math.floor(rnd() * 4), Math.floor(rnd() * 3), sz);
+      mk({ orb, gm: .002 + sz * .004, r: 1.6 + sz * .24, tex: tx, type: ty }); }
+    for (let i = 0; i < outN; i++) { const orb = outerBase + i * span(220, 360), sz = Math.floor(rnd() * 6);
+      const [tx, ty] = classify(orb, 0, Math.floor(rnd() * 3), sz);
+      mk({ orb, gm: .002 + sz * .004, r: 1.6 + sz * .22, tex: tx, type: ty }); }
+
+    // --- names: planets numbered outward (the main world keeps the system's name) ---------
+    const rom = n => { let s = ''; for (const [r, v] of [['X', 10], ['IX', 9], ['V', 5], ['IV', 4], ['I', 1]]) while (n >= v) { s += r; n -= v; } return s; };
+    const planets = out.filter(b => b.p === sun && b !== sun).sort((a, b) => a.orb - b.orb);
+    planets.forEach((b, i) => { if (!b.name) b.name = sys.name + ' ' + rom(i + 1); });
+    for (const b of out) if (b.type === 'moon' && !b.name) { const sib = out.filter(m => m.p === b.p); b.name = b.p.name + ' ' + String.fromCharCode(97 + sib.indexOf(b)); }
+    return out;
+  }
   bodyAt(b, t) {   // true position and velocity at time t; orbits run anticlockwise
     if (!b.p) return {x:b.x0, y:b.y0, vx:0, vy:0};
     const q = this.bodyAt(b.p, t), a = b.a + b.w*t, c = det.cos(a), s = det.sin(a);
@@ -1271,15 +1381,8 @@ function placeFleet(px, py, h, tight) {   // move the player's formations to (px
     for (const e of g.hist) { e.x += dx; e.y += dy; if (h != null) { e.h = h; e.vx = g.vx; e.vy = g.vy; } }
   }
 }
-// which solar-system bodies stand in for a system's real worlds (names from mkBodies)
-const GIANTS = ['Jupiter', 'Saturn', 'Uranus', 'Neptune'], TERRAS = ['Mercury', 'Venus', 'Earth', 'Mars'];
-const MOONS = { Earth: ['Moon'], Mars: ['Phobos', 'Deimos'], Jupiter: ['Io', 'Europa', 'Ganymede', 'Callisto'], Saturn: ['Titan', 'Rhea', 'Iapetus'], Uranus: ['Titania', 'Oberon'], Neptune: ['Triton'] };
-function shapeSystem(gasGiants, mainWorldIdx) {   // keep the Sun + one terrestrial main world + N gas giants (and their moons); drop the rest
-  const keep = new Set(['Sun']);
-  const mw = TERRAS[(mainWorldIdx || 0) % 4]; keep.add(mw); (MOONS[mw] || []).forEach(m => keep.add(m));
-  for (let i = 0; i < Math.min(gasGiants || 0, GIANTS.length); i++) { const g = GIANTS[i]; keep.add(g); (MOONS[g] || []).forEach(m => keep.add(m)); }
-  sim.bodies = sim.bodies.filter(b => keep.has(b.name));            // Sun + kept planets + their moons
-  sim.bodies = sim.bodies.filter(b => !b.p || sim.bodies.includes(b.p));   // never an orphan moon
+function shapeSystem(sys) {   // replace the body set with this system's own procedural layout (star + goldilocks world + giants + fillers)
+  sim.bodies = sim.buildSystem(sys || {});
   BODN = sim.bodies.map(b => b.name === 'Sun' ? 'the Sun' : b.name);
 }
 function renderSysbar(opts) {
@@ -1294,9 +1397,9 @@ function renderSysbar(opts) {
     }
   }
 }
-function beginSystem(opts) {        // opts: {systemId, name, neighbours:[{id,name,angle}], entryId, goalId, gasGiants, mainWorldIdx, activities, readout, note, onJump, onLeave, onActivity}
-  begin('solo');                   // the slow-sea sandbox: the solar system, no enemy
-  shapeSystem(opts.gasGiants, opts.mainWorldIdx);   // tailor the body set to this system's Traveller data
+function beginSystem(opts) {        // opts: {systemId, name, sys (full Traveller record), neighbours:[{id,name,angle}], entryId, goalId, activities, readout, note, onJump, onLeave, onActivity}
+  begin('solo');                   // the slow-sea sandbox: one star system, no enemy
+  shapeSystem(opts.sys || { id: opts.systemId, name: opts.name, gasGiants: opts.gasGiants });   // build this system's own layout from its Traveller data
   const sun = sim.bodies[0];
   campaignSys = { ...opts, jumps: (opts.neighbours || []).map((n, i) => {
     const rr = SYS_R + (i % 2) * 70;                       // stagger so near-parallel lanes do not overlap (both radii stay in the clean annulus)
@@ -1564,7 +1667,7 @@ function mkOrders() {
   const swatch = c => `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="${c}"/></svg>`;
   bodySync = pops('body', sim.bodies.map((b,i) => [i, b.name,
       b.p ? 'Orbit or slingshot '+b.name+', a moon of '+b.p.name : b.name === 'Sun' ? 'The star at the centre of the system.' : 'The planet '+b.name+'.',
-      swatch(BODY_COL[b.name] || '#8aa0b4')]),
+      swatch(BODY_COL[b.tex || b.name] || '#8aa0b4')]),
     () => { const o = sharedOrd(o => o.type === 'orbit' || o.type === 'sling'); return o ? o.target : ''; },
     v => { bodyT = +v; if (bodyT === 0 && distR === 25) distR = 60;   // the Sun has no close ring
       const o = sharedOrd(o => o.type === 'orbit' || o.type === 'sling');
@@ -1774,20 +1877,43 @@ function fleet(g, st, t, col, hollow) {
 // Nothing here reads pixels back, so it is safe when the file is opened straight off disk.
 const TEX_FILE = {Sun:'sunmap.jpg', Mercury:'mercurymap.jpg', Venus:'venusmap.jpg', Earth:'earthmap1k.jpg',
   Mars:'marsmap1k.jpg', Jupiter:'jupitermap.jpg', Saturn:'saturnmap.jpg', Uranus:'uranusmap.jpg',
-  Neptune:'neptunemap.jpg', Moon:'moonmap1k.jpg'};
+  Neptune:'neptunemap.jpg', Moon:'moonmap1k.jpg', Pluto:'plutomap1k.jpg'};   // Pluto map stands in for cold ice worlds
 const BODY_COL = {Sun:'#ffd36a', Mercury:'#9a8b7e', Venus:'#d8b172', Earth:'#3f6fb0', Mars:'#c1613b',
-  Jupiter:'#caa277', Saturn:'#d8c38a', Uranus:'#9fd6db', Neptune:'#3f63c0', Moon:'#9a9a9a',
+  Jupiter:'#caa277', Saturn:'#d8c38a', Uranus:'#9fd6db', Neptune:'#3f63c0', Moon:'#9a9a9a', Pluto:'#c7b9a8',
   Phobos:'#7d7266', Deimos:'#8a7d6e', Io:'#d8c86a', Europa:'#cdbd9a', Ganymede:'#9a8d7c',
   Callisto:'#6f6456', Titan:'#c9942f', Rhea:'#b9b9bd', Iapetus:'#8a7a63', Titania:'#9fb0b5',
   Oberon:'#93a1a6', Triton:'#cdbfae'};
 const RINGS = {Saturn:{tilt:-0.42, flat:0.42, rIn:1.45, rOut:2.35, col:'#d9c597'},
   Uranus:{tilt:1.35, flat:0.55, rIn:1.5, rOut:1.95, col:'#bfe6ea'}};
 const DISC = {};
-function bakeDisc(img, size=256) {   // equirectangular map -> round, limb-darkened disc, once per body
+// We view every globe from TILT above its equator: a 3/4 perspective, not pole-on, not edge-on.
+// file:// forbids reading image pixels (getImageData and WebGL texImage2D both throw), so a true
+// per-pixel sphere warp is impossible off disk; drawImage is all we have. We fake the tilt by
+// stacking horizontal bands whose vertical place follows the orthographic sin(lat - tilt) curve,
+// each band as wide as the circle's chord there, so the latitudes -45..+90 show foreshortened and
+// the silhouette stays a clean sphere. Only longitude curvature is skipped; the limb shading hides it.
+const TILT = 45 * Math.PI / 180;
+function bakeDisc(img, size=256) {   // equirectangular map -> tilted, limb-darkened globe, once per body
   const c = document.createElement('canvas'); c.width = c.height = size; const x = c.getContext('2d'), R = size/2;
+  const sw = img.width*0.62, sx = (img.width-sw)/2;        // central longitudes: least polar distortion
+  const latSrc = p => (0.5 - p/Math.PI) * img.height;      // equirectangular source row for latitude p (radians)
+  const chord = y => Math.sqrt(Math.max(0, R*R - (y-R)*(y-R)));
   x.save(); x.beginPath(); x.arc(R,R,R,0,7); x.clip();
-  const sw = img.width*0.62, sx = (img.width-sw)/2;   // the central hemisphere of the map: least polar distortion
-  x.drawImage(img, sx, 0, sw, img.height, 0, 0, size, size);
+  const N = 96, lo = TILT - Math.PI/2;                     // near face: 45 deg south, up and over to the pole
+  for (let i=0;i<N;i++) {
+    const la = lo + (Math.PI/2 - lo)*i/N, lb = lo + (Math.PI/2 - lo)*(i+1)/N;   // la < lb (lb nearer the pole)
+    const yTop = R - Math.sin(lb - TILT)*R, yBot = R - Math.sin(la - TILT)*R;   // higher latitude sits higher
+    if (yBot - yTop < 0.2) continue;
+    const yc = (yTop+yBot)/2, hw = chord(yc);
+    x.drawImage(img, sx, latSrc(lb), sw, latSrc(la)-latSrc(lb), R-hw, yTop, 2*hw, yBot-yTop+1);
+  }
+  const capY = R - Math.sin(Math.PI/2 - TILT)*R;           // crown above the visible pole
+  const pole = img.height * 0.06, M = 18;                   // the polar cap, sampled once over the crown (pole at the junction): no seam, no repeat
+  for (let i=0;i<M;i++) {
+    const yTop = capY*i/M, yBot = capY*(i+1)/M, yc = (yTop+yBot)/2, hw = chord(yc);
+    const sB = pole*(1 - (i+1)/M), sT = pole*(1 - i/M);     // pole row meets the near face; latitude eases off toward the crown
+    x.drawImage(img, sx, sB, sw, sT - sB, R-hw, yTop, 2*hw, yBot-yTop+1);
+  }
   const g = x.createRadialGradient(R,R,R*0.25, R,R,R);
   g.addColorStop(0,'rgba(0,0,0,0)'); g.addColorStop(.72,'rgba(0,0,0,0)'); g.addColorStop(1,'rgba(0,0,0,.55)');
   x.fillStyle = g; x.fillRect(0,0,size,size); x.restore();
@@ -1805,7 +1931,7 @@ function ringHalf(sx, sy, r, ring, back) {   // one half of a ring; back half be
 function paintBody(b, sx, sy, r) {
   const so = sim.bodyAt(sim.bodies[0], sim.t), ss = toScr(so.x, so.y);   // light comes from the Sun
   let dx = ss[0]-sx, dy = ss[1]-sy; const dl = Math.hypot(dx,dy)||1; dx/=dl; dy/=dl;
-  const disc = settings.textures && DISC[b.name], ring = RINGS[b.name];
+  const disc = settings.textures && DISC[b.tex || b.name], ring = RINGS[b.tex || b.name];   // pick the surface map by world type, not by its (per-system) name
   if (!b.p) {                                   // the Sun: bright disc with a soft corona, no terminator
     const halo = cx.createRadialGradient(sx,sy,r*0.6, sx,sy,r*2.6);
     halo.addColorStop(0,'rgba(255,226,150,.5)'); halo.addColorStop(.5,'rgba(255,170,70,.16)'); halo.addColorStop(1,'rgba(255,150,40,0)');
@@ -1819,7 +1945,7 @@ function paintBody(b, sx, sy, r) {
   if (ring) ringHalf(sx, sy, r, ring, true);
   cx.save(); cx.beginPath(); cx.arc(sx,sy,r,0,7); cx.clip();
   if (disc) cx.drawImage(disc, sx-r, sy-r, 2*r, 2*r);
-  else { cx.fillStyle = BODY_COL[b.name] || '#5b6c7a'; cx.fillRect(sx-r,sy-r,2*r,2*r);
+  else { cx.fillStyle = BODY_COL[b.tex || b.name] || '#5b6c7a'; cx.fillRect(sx-r,sy-r,2*r,2*r);
     const lg = cx.createRadialGradient(sx,sy,r*0.2, sx,sy,r);
     lg.addColorStop(0,'rgba(0,0,0,0)'); lg.addColorStop(.7,'rgba(0,0,0,0)'); lg.addColorStop(1,'rgba(0,0,0,.5)');
     cx.fillStyle = lg; cx.fillRect(sx-r,sy-r,2*r,2*r); }
@@ -1850,7 +1976,7 @@ function draw(rt) {
       cx.strokeStyle = '#14283a'; cx.lineWidth = 1; cx.stroke(); cx.setLineDash([]); }
     const o = sim.bodyAt(b, sim.t), s0 = toScr(o.x, o.y), r = Math.max(2, b.r*cam.s);
     paintBody(b, s0[0], s0[1], r);
-    if (r > 4) label(b.name, s0[0], s0[1]-r-7-(RINGS[b.name]?r*0.4:0), '#6f8aa0', 'center', 13);
+    if (r > 4) label(b.name, s0[0], s0[1]-r-7-(RINGS[b.tex || b.name]?r*0.4:0), '#6f8aa0', 'center', 13);
   }
   drawJumps();   // campaign jump points (interface overlay)
   // where each enemy could be by now, or by the time the drafted order arrives
@@ -2246,7 +2372,6 @@ function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; le
 const CAMP_KEY = 'oldlight-campaign';
 const MISSMAX = { BB: 5, CA: 4, DD: 2 };   // full missile load by class (matches fleet0)
 function fleet0() { const mk = (cls, n, m) => Array.from({ length: n }, () => ({ cls, hull: 1, missiles: m, fuel: 1 })); return [...mk('BB', 4, 5), ...mk('CA', 9, 4), ...mk('DD', 13, 2)]; }
-function hash32(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }   // stable per system id
 function fleetHull(f) { return Math.round(100 * f.reduce((a, s) => a + s.hull, 0) / f.length); }
 function campReadout() { return camp ? 'Day ' + camp.day + ' \u00b7 Supplies ' + camp.supplies + '/8 \u00b7 Hull ' + fleetHull(camp.fleet) + '%' : ''; }
 function activitiesFor(sys) {   // the day-cost actions a system offers (campaign.md step 3; raiding an enemy port is a battle, deferred)
@@ -2333,8 +2458,7 @@ function enterSystem(id, note) {
   const neighbours = (adj.get(id) || []).map(nid => { const nb = byId.get(nid);
     return { id: nid, name: nb.name, angle: Math.atan2(wy(nb) - wy(here), wx(nb) - wx(here)) }; });
   const entryId = (camp.entryLane && neighbours.some(n => n.id === camp.entryLane)) ? camp.entryLane : null;
-  window.game.beginSystem({ systemId: id, name: here.name, neighbours, entryId, goalId: camp.goal, note,
-    gasGiants: here.gasGiants || 0, mainWorldIdx: hash32(here.id) % 4,
+  window.game.beginSystem({ systemId: id, name: here.name, sys: here, neighbours, entryId, goalId: camp.goal, note,
     activities: activitiesFor(here), readout: campReadout(), onActivity: applyActivity,
     onJump: dest => jumpTo(dest), onLeave: backToMap });
 }
