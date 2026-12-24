@@ -1,0 +1,4580 @@
+{
+  "sector": "Spinward Marches",
+  "subsectors": [
+    "A",
+    "B",
+    "C",
+    "E",
+    "F",
+    "G"
+  ],
+  "jumpHexes": 2,
+  "anchors": {
+    "enemy": "0304",
+    "home": "1910"
+  },
+  "chokepoints": [
+    "0807",
+    "1006",
+    "0503",
+    "0703"
+  ],
+  "systems": [
+    {
+      "id": "0101",
+      "name": "Zeycude",
+      "col": 1,
+      "row": 1,
+      "cube": [
+        0,
+        -1,
+        1
+      ],
+      "starport": "C",
+      "population": 6,
+      "belts": 1,
+      "gasGiants": 3,
+      "navalBase": false,
+      "side": "enemy",
+      "important": false
+    },
+    {
+      "id": "0102",
+      "name": "Reno",
+      "col": 1,
+      "row": 2,
+      "cube": [
+        0,
+        -2,
+        2
+      ],
+      "starport": "C",
+      "population": 7,
+      "belts": 0,
+      "gasGiants": 3,
+      "navalBase": false,
+      "side": "enemy",
+      "important": false
+    },
+    {
+      "id": "0103",
+      "name": "Errere",
+      "col": 1,
+      "row": 3,
+      "cube": [
+        0,
+        -3,
+        3
+      ],
+      "starport": "B",
+      "population": 6,
+      "belts": 1,
+      "gasGiants": 0,
+      "navalBase": true,
+      "side": "enemy",
+      "important": true
+    },
+    {
+      "id": "0104",
+      "name": "Cantrel",
+      "col": 1,
+      "row": 4,
+      "cube": [
+        0,
+        -4,
+        4
+      ],
+      "starport": "C",
+      "population": 2,
+      "belts": 2,
+      "gasGiants": 0,
+      "navalBase": false,
+      "side": "enemy",
+      "important": false
+    },
+    {
+      "id": "0108",
+      "name": "Gyomar",
+      "col": 1,
+      "row": 8,
+      "cube": [
+        0,
+        -8,
+        8
+      ],
+      "starport": "C",
+      "population": 8,
+      "belts": 2,
+      "gasGiants": 4,
+      "navalBase": false,
+      "side": "neutral",
+      "important": false
+    },
+    {
+      "id": "0202",
+      "name": "Thengo",
+      "col": 2,
+      "row": 2,
+      "cube": [
+        1,
+        -3,
+        2
+      ],
+      "starport": "C",
+      "population": 5,
+      "belts": 0,
+      "gasGiants": 1,
+      "navalBase": false,
+      "side": "enemy",
+      "important": false
+    },
+    {
+      "id": "0301",
+      "name": "Rio",
+      "col": 3,
+      "row": 1,
+      "cube": [
+        2,
+        -2,
+        0
+      ],
+      "starport": "C",
+      "population": 6,
+      "belts": 0,
+      "gasGiants": 1,
+      "navalBase": false,
+      "side": "neutral",
+      "important": false
+    },
+    {
+      "id": "0303",
+      "name": "Gesentown",
+      "col": 3,
+      "row": 3,
+      "cube": [
+        2,
+        -4,
+        2
+      ],
+      "starport": "B",
+      "population": 6,
+      "belts": 0,
+      "gasGiants": 1,
+      "navalBase": true,
+      "side": "enemy",
+      "important": true
+    },
+    {
+      "id": "0304",
+      "name": "Chronor",
+      "col": 3,
+      "row": 4,
+      "cube": [
+        2,
+        -5,
+        3
+      ],
+      "starport": "A",
+      "population": 9,
+      "belts": 1,
+      "gasGiants": 0,
+      "navalBase": true,
+      "side": "enemy",
+      "important": true
+    },
+    {
+      "id": "0307",
+      "name": "Atsa",
+      "col": 3,
+      "row": 7,
+      "cube": [
+        2,
+        -8,
+        6
+      ],
+      "starport": "B",
+      "population": 7,
+      "belts": 1,
+      "gasGiants": 0,
+      "navalBase": true,
+      "side": "enemy",
+      "important": true
+    },
+    {
+      "id": "0503",
+      "name": "Whenge",
+      "col": 5,
+      "row": 3,
+      "cube": [
+        4,
+        -5,
+        1
+      ],
+      "starport": "D",
+      "population": 5,
+      "belts": 1,
+      "gasGiants": 0,
+      "navalBase": false,
+      "side": "neutral",
+      "important": false
+    },
+    {
+      "id": "0601",
+      "name": "Enlas-du",
+      "col": 6,
+      "row": 1,
+      "cube": [
+        5,
+        -4,
+        -1
+      ],
+      "starport": "E",
+      "population": 7,
+      "belts": 2,
+      "gasGiants": 3,
+      "navalBase": false,
+      "side": "neutral",
+      "important": false
+    },
+    {
+      "id": "0605",
+      "name": "Algebaster",
+      "col": 6,
+      "row": 5,
+      "cube": [
+        5,
+        -8,
+        3
+      ],
+      "starport": "C",
+      "population": 6,
+      "belts": 1,
+      "gasGiants": 0,
+      "navalBase": false,
+      "side": "neutral",
+      "important": false
+    },
+    {
+      "id": "0607",
+      "name": "Rasatt",
+      "col": 6,
+      "row": 7,
+      "cube": [
+        5,
+        -10,
+        5
+      ],
+      "starport": "E",
+      "population": 4,
+      "belts": 1,
+      "gasGiants": 0,
+      "navalBase": false,
+      "side": "neutral",
+      "important": false
+    },
+    {
+      "id": "0608",
+      "name": "Ninjar",
+      "col": 6,
+      "row": 8,
+      "cube": [
+        5,
+        -11,
+        6
+      ],
+      "starport": "A",
+      "population": 6,
+      "belts": 1,
+      "gasGiants": 0,
+      "navalBase": true,
+      "side": "enemy",
+      "important": true
+    },
+    {
+      "id": "0610",
+      "name": "Sheyou",
+      "col": 6,
+      "row": 10,
+      "cube": [
+        5,
+        -13,
+        8
+      ],
+      "starport": "B",
+      "population": 7,
+      "belts": 1,
+      "gasGiants": 1,
+      "navalBase": true,
+      "side": "enemy",
+      "important": true
+    },
+    {
+      "id": "0703",
+      "name": "Indo",
+      "col": 7,
+      "row": 3,
+      "cube": [
+        6,
+        -6,
+        0
+      ],
+      "starport": "E",
+      "population": 6,
+      "belts": 2,
+      "gasGiants": 0,
+      "navalBase": false,
+      "side": "neutral",
+      "important": false
+    },
+    {
+      "id": "0704",
+      "name": "Nerewhon",
+      "col": 7,
+      "row": 4,
+      "cube": [
+        6,
+        -7,
+        1
+      ],
+      "starport": "E",
+      "population": 4,
+      "belts": 2,
+      "gasGiants": 0,
+      "navalBase": false,
+      "side": "neutral",
+      "important": false
+    },
+    {
+      "id": "0705",
+      "name": "Cipango",
+      "col": 7,
+      "row": 5,
+      "cube": [
+        6,
+        -8,
+        2
+      ],
+      "starport": "A",
+      "population": 8,
+      "belts": 2,
+      "gasGiants": 1,
+      "navalBase": true,
+      "side": "enemy",
+      "important": true
+    },
+    {
+      "id": "0710",
+      "name": "Stave",
+      "col": 7,
+      "row": 10,
+      "cube": [
+        6,
+        -13,
+        7
+      ],
+      "starport": "E",
+      "population": 7,
+      "belts": 0,
+      "gasGiants": 1,
+      "navalBase": false,
+      "side": "neutral",
+      "important": false
+    },
+    {
+      "id": "0805",
+      "name": "Narval",
+      "col": 8,
+      "row": 5,
+      "cube": [
+        7,
+        -9,
+        2
+      ],
+      "starport": "D",
+      "population": 6,
+      "belts": 0,
+      "gasGiants": 3,
+      "navalBase": false,
+      "side": "neutral",
+      "important": false
+    },
+    {
+      "id": "0807",
+      "name": "Plaven",
+      "col": 8,
+      "row": 7,
+      "cube": [
+        7,
+        -11,
+        4
+      ],
+      "starport": "E",
+      "population": 3,
+      "belts": 1,
+      "gasGiants": 0,
+      "navalBase": false,
+      "side": "neutral",
+      "important": false
+    },
+    {
+      "id": "0808",
+      "name": "Quar",
+      "col": 8,
+      "row": 8,
+      "cube": [
+        7,
+        -12,
+        5
+      ],
+      "starport": "B",
+      "population": 7,
+      "belts": 0,
+      "gasGiants": 1,
+      "navalBase": true,
+      "side": "neutral",
+      "important": true
+    },
+    {
+      "id": "0810",
+      "name": "Frond",
+      "col": 8,
+      "row": 10,
+      "cube": [
+        7,
+        -14,
+        7
+      ],
+      "starport": "E",
+      "population": 3,
+      "belts": 0,
+      "gasGiants": 3,
+      "navalBase": false,
+      "side": "neutral",
+      "important": false
+    },
+    {
+      "id": "0901",
+      "name": "Condyole",
+      "col": 9,
+      "row": 1,
+      "cube": [
+        8,
+        -5,
+        -3
+      ],
+      "starport": "E",
+      "population": 5,
+      "belts": 2,
+      "gasGiants": 3,
+      "navalBase": false,
+      "side": "neutral",
+      "important": false
+    },
+    {
+      "id": "0902",
+      "name": "Puparkin",
+      "col": 9,
+      "row": 2,
+      "cube": [
+        8,
+        -6,
+        -2
+      ],
+      "starport": "C",
+      "population": 3,
+      "belts": 0,
+      "gasGiants": 2,
+      "navalBase": false,
+      "side": "neutral",
+      "important": false
+    },
+    {
+      "id": "0904",
+      "name": "Chwistyoch",
+      "col": 9,
+      "row": 4,
+      "cube": [
+        8,
+        -8,
+        0
+      ],
+      "starport": "B",
+      "population": 7,
+      "belts": 2,
+      "gasGiants": 4,
+      "navalBase": true,
+      "side": "enemy",
+      "important": true
+    },
+    {
+      "id": "0909",
+      "name": "Gougeste",
+      "col": 9,
+      "row": 9,
+      "cube": [
+        8,
+        -13,
+        5
+      ],
+      "starport": "C",
+      "population": 5,
+      "belts": 2,
+      "gasGiants": 0,
+      "navalBase": false,
+      "side": "neutral",
+      "important": false
+    },
+    {
+      "id": "1004",
+      "name": "Esalin",
+      "col": 10,
+      "row": 4,
+      "cube": [
+        9,
+        -9,
+        0
+      ],
+      "starport": "C",
+      "population": 6,
+      "belts": 2,
+      "gasGiants": 3,
+      "navalBase": false,
+      "side": "neutral",
+      "important": false
+    },
+    {
+      "id": "1005",
+      "name": "Ruby",
+      "col": 10,
+      "row": 5,
+      "cube": [
+        9,
+        -10,
+        1
+      ],
+      "starport": "B",
+      "population": 4,
+      "belts": 0,
+      "gasGiants": 1,
+      "navalBase": false,
+      "side": "home",
+      "important": true
+    },
+    {
+      "id": "1006",
+      "name": "Emerald",
+      "col": 10,
+      "row": 6,
+      "cube": [
+        9,
+        -11,
+        2
+      ],
+      "starport": "B",
+      "population": 5,
+      "belts": 3,
+      "gasGiants": 4,
+      "navalBase": false,
+      "side": "home",
+      "important": true
+    },
+    {
+      "id": "1010",
+      "name": "Zenopit",
+      "col": 10,
+      "row": 10,
+      "cube": [
+        9,
+        -15,
+        6
+      ],
+      "starport": "D",
+      "population": 5,
+      "belts": 2,
+      "gasGiants": 2,
+      "navalBase": false,
+      "side": "neutral",
+      "important": false
+    },
+    {
+      "id": "1102",
+      "name": "Riverland",
+      "col": 11,
+      "row": 2,
+      "cube": [
+        10,
+        -7,
+        -3
+      ],
+      "starport": "C",
+      "population": 10,
+      "belts": 1,
+      "gasGiants": 4,
+      "navalBase": false,
+      "side": "enemy",
+      "important": true
+    },
+    {
+      "id": "1103",
+      "name": "Clan",
+      "col": 11,
+      "row": 3,
+      "cube": [
+        10,
+        -8,
+        -2
+      ],
+      "starport": "B",
+      "population": 8,
+      "belts": 0,
+      "gasGiants": 1,
+      "navalBase": true,
+      "side": "enemy",
+      "important": true
+    },
+    {
+      "id": "1106",
+      "name": "Jewell",
+      "col": 11,
+      "row": 6,
+      "cube": [
+        10,
+        -11,
+        1
+      ],
+      "starport": "A",
+      "population": 9,
+      "belts": 2,
+      "gasGiants": 3,
+      "navalBase": true,
+      "side": "home",
+      "important": true
+    },
+    {
+      "id": "1110",
+      "name": "Zircon",
+      "col": 11,
+      "row": 10,
+      "cube": [
+        10,
+        -15,
+        5
+      ],
+      "starport": "C",
+      "population": 6,
+      "belts": 2,
+      "gasGiants": 4,
+      "navalBase": false,
+      "side": "neutral",
+      "important": false
+    },
+    {
+      "id": "1201",
+      "name": "Ao-dai",
+      "col": 12,
+      "row": 1,
+      "cube": [
+        11,
+        -7,
+        -4
+      ],
+      "starport": "E",
+      "population": 6,
+      "belts": 1,
+      "gasGiants": 2,
+      "navalBase": false,
+      "side": "enemy",
+      "important": false
+    },
+    {
+      "id": "1204",
+      "name": "Mongo",
+      "col": 12,
+      "row": 4,
+      "cube": [
+        11,
+        -10,
+        -1
+      ],
+      "starport": "A",
+      "population": 6,
+      "belts": 0,
+      "gasGiants": 3,
+      "navalBase": true,
+      "side": "home",
+      "important": true
+    },
+    {
+      "id": "1209",
+      "name": "Utoland",
+      "col": 12,
+      "row": 9,
+      "cube": [
+        11,
+        -15,
+        4
+      ],
+      "starport": "C",
+      "population": 4,
+      "belts": 1,
+      "gasGiants": 0,
+      "navalBase": false,
+      "side": "neutral",
+      "important": false
+    },
+    {
+      "id": "1210",
+      "name": "Pequan",
+      "col": 12,
+      "row": 10,
+      "cube": [
+        11,
+        -16,
+        5
+      ],
+      "starport": "E",
+      "population": 6,
+      "belts": 1,
+      "gasGiants": 0,
+      "navalBase": false,
+      "side": "neutral",
+      "important": false
+    },
+    {
+      "id": "1305",
+      "name": "Nakege",
+      "col": 13,
+      "row": 5,
+      "cube": [
+        12,
+        -11,
+        -1
+      ],
+      "starport": "D",
+      "population": 3,
+      "belts": 0,
+      "gasGiants": 1,
+      "navalBase": false,
+      "side": "home",
+      "important": false
+    },
+    {
+      "id": "1307",
+      "name": "Lysen",
+      "col": 13,
+      "row": 7,
+      "cube": [
+        12,
+        -13,
+        1
+      ],
+      "starport": "B",
+      "population": 6,
+      "belts": 2,
+      "gasGiants": 3,
+      "navalBase": false,
+      "side": "home",
+      "important": true
+    },
+    {
+      "id": "1401",
+      "name": "Foelen",
+      "col": 14,
+      "row": 1,
+      "cube": [
+        13,
+        -8,
+        -5
+      ],
+      "starport": "B",
+      "population": 6,
+      "belts": 1,
+      "gasGiants": 0,
+      "navalBase": false,
+      "side": "enemy",
+      "important": true
+    },
+    {
+      "id": "1402",
+      "name": "Farreach",
+      "col": 14,
+      "row": 2,
+      "cube": [
+        13,
+        -9,
+        -4
+      ],
+      "starport": "A",
+      "population": 4,
+      "belts": 1,
+      "gasGiants": 5,
+      "navalBase": true,
+      "side": "enemy",
+      "important": true
+    },
+    {
+      "id": "1510",
+      "name": "871-438",
+      "col": 15,
+      "row": 10,
+      "cube": [
+        14,
+        -17,
+        3
+      ],
+      "starport": "E",
+      "population": 0,
+      "belts": 0,
+      "gasGiants": 1,
+      "navalBase": false,
+      "side": "neutral",
+      "important": false
+    },
+    {
+      "id": "1604",
+      "name": "Louzy",
+      "col": 16,
+      "row": 4,
+      "cube": [
+        15,
+        -12,
+        -3
+      ],
+      "starport": "D",
+      "population": 10,
+      "belts": 1,
+      "gasGiants": 0,
+      "navalBase": false,
+      "side": "home",
+      "important": true
+    },
+    {
+      "id": "1607",
+      "name": "Grant",
+      "col": 16,
+      "row": 7,
+      "cube": [
+        15,
+        -15,
+        0
+      ],
+      "starport": "X",
+      "population": 1,
+      "belts": 2,
+      "gasGiants": 2,
+      "navalBase": false,
+      "side": "home",
+      "important": false
+    },
+    {
+      "id": "1705",
+      "name": "Efate",
+      "col": 17,
+      "row": 5,
+      "cube": [
+        16,
+        -13,
+        -3
+      ],
+      "starport": "A",
+      "population": 9,
+      "belts": 0,
+      "gasGiants": 0,
+      "navalBase": true,
+      "side": "home",
+      "important": true
+    },
+    {
+      "id": "1706",
+      "name": "Alell",
+      "col": 17,
+      "row": 6,
+      "cube": [
+        16,
+        -14,
+        -2
+      ],
+      "starport": "B",
+      "population": 8,
+      "belts": 1,
+      "gasGiants": 0,
+      "navalBase": false,
+      "side": "home",
+      "important": true
+    },
+    {
+      "id": "1802",
+      "name": "Yres",
+      "col": 18,
+      "row": 2,
+      "cube": [
+        17,
+        -11,
+        -6
+      ],
+      "starport": "B",
+      "population": 7,
+      "belts": 3,
+      "gasGiants": 5,
+      "navalBase": false,
+      "side": "home",
+      "important": true
+    },
+    {
+      "id": "1803",
+      "name": "Menorb",
+      "col": 18,
+      "row": 3,
+      "cube": [
+        17,
+        -12,
+        -5
+      ],
+      "starport": "C",
+      "population": 9,
+      "belts": 1,
+      "gasGiants": 0,
+      "navalBase": false,
+      "side": "home",
+      "important": true
+    },
+    {
+      "id": "1805",
+      "name": "Uakye",
+      "col": 18,
+      "row": 5,
+      "cube": [
+        17,
+        -14,
+        -3
+      ],
+      "starport": "B",
+      "population": 5,
+      "belts": 2,
+      "gasGiants": 0,
+      "navalBase": false,
+      "side": "home",
+      "important": true
+    },
+    {
+      "id": "1806",
+      "name": "Whanga",
+      "col": 18,
+      "row": 6,
+      "cube": [
+        17,
+        -15,
+        -2
+      ],
+      "starport": "E",
+      "population": 1,
+      "belts": 2,
+      "gasGiants": 4,
+      "navalBase": false,
+      "side": "home",
+      "important": false
+    },
+    {
+      "id": "1807",
+      "name": "Knorbes",
+      "col": 18,
+      "row": 7,
+      "cube": [
+        17,
+        -16,
+        -1
+      ],
+      "starport": "E",
+      "population": 7,
+      "belts": 3,
+      "gasGiants": 4,
+      "navalBase": false,
+      "side": "home",
+      "important": false
+    },
+    {
+      "id": "1808",
+      "name": "Forboldn",
+      "col": 18,
+      "row": 8,
+      "cube": [
+        17,
+        -17,
+        0
+      ],
+      "starport": "D",
+      "population": 6,
+      "belts": 1,
+      "gasGiants": 2,
+      "navalBase": false,
+      "side": "home",
+      "important": false
+    },
+    {
+      "id": "1809",
+      "name": "Ruie",
+      "col": 18,
+      "row": 9,
+      "cube": [
+        17,
+        -18,
+        1
+      ],
+      "starport": "C",
+      "population": 9,
+      "belts": 0,
+      "gasGiants": 1,
+      "navalBase": false,
+      "side": "neutral",
+      "important": true
+    },
+    {
+      "id": "1810",
+      "name": "Jenghe",
+      "col": 18,
+      "row": 10,
+      "cube": [
+        17,
+        -19,
+        2
+      ],
+      "starport": "C",
+      "population": 6,
+      "belts": 2,
+      "gasGiants": 3,
+      "navalBase": false,
+      "side": "home",
+      "important": false
+    },
+    {
+      "id": "1903",
+      "name": "Pixie",
+      "col": 19,
+      "row": 3,
+      "cube": [
+        18,
+        -12,
+        -6
+      ],
+      "starport": "A",
+      "population": 1,
+      "belts": 0,
+      "gasGiants": 1,
+      "navalBase": true,
+      "side": "home",
+      "important": true
+    },
+    {
+      "id": "1904",
+      "name": "Boughene",
+      "col": 19,
+      "row": 4,
+      "cube": [
+        18,
+        -13,
+        -5
+      ],
+      "starport": "A",
+      "population": 5,
+      "belts": 0,
+      "gasGiants": 1,
+      "navalBase": false,
+      "side": "home",
+      "important": true
+    },
+    {
+      "id": "1909",
+      "name": "Hefry",
+      "col": 19,
+      "row": 9,
+      "cube": [
+        18,
+        -18,
+        0
+      ],
+      "starport": "C",
+      "population": 4,
+      "belts": 2,
+      "gasGiants": 0,
+      "navalBase": false,
+      "side": "home",
+      "important": false
+    },
+    {
+      "id": "1910",
+      "name": "Regina",
+      "col": 19,
+      "row": 10,
+      "cube": [
+        18,
+        -19,
+        1
+      ],
+      "starport": "A",
+      "population": 8,
+      "belts": 0,
+      "gasGiants": 3,
+      "navalBase": true,
+      "side": "home",
+      "important": true
+    },
+    {
+      "id": "2005",
+      "name": "Feri",
+      "col": 20,
+      "row": 5,
+      "cube": [
+        19,
+        -15,
+        -4
+      ],
+      "starport": "B",
+      "population": 8,
+      "belts": 2,
+      "gasGiants": 0,
+      "navalBase": false,
+      "side": "home",
+      "important": true
+    },
+    {
+      "id": "2007",
+      "name": "Roup",
+      "col": 20,
+      "row": 7,
+      "cube": [
+        19,
+        -17,
+        -2
+      ],
+      "starport": "C",
+      "population": 9,
+      "belts": 2,
+      "gasGiants": 3,
+      "navalBase": false,
+      "side": "home",
+      "important": true
+    },
+    {
+      "id": "2106",
+      "name": "Pscias",
+      "col": 21,
+      "row": 6,
+      "cube": [
+        20,
+        -16,
+        -4
+      ],
+      "starport": "X",
+      "population": 4,
+      "belts": 0,
+      "gasGiants": 1,
+      "navalBase": false,
+      "side": "home",
+      "important": false
+    },
+    {
+      "id": "2110",
+      "name": "Yori",
+      "col": 21,
+      "row": 10,
+      "cube": [
+        20,
+        -20,
+        0
+      ],
+      "starport": "C",
+      "population": 7,
+      "belts": 1,
+      "gasGiants": 3,
+      "navalBase": false,
+      "side": "home",
+      "important": false
+    },
+    {
+      "id": "2201",
+      "name": "Dentus",
+      "col": 22,
+      "row": 1,
+      "cube": [
+        21,
+        -12,
+        -9
+      ],
+      "starport": "C",
+      "population": 5,
+      "belts": 2,
+      "gasGiants": 0,
+      "navalBase": false,
+      "side": "home",
+      "important": false
+    },
+    {
+      "id": "2202",
+      "name": "Kinorb",
+      "col": 22,
+      "row": 2,
+      "cube": [
+        21,
+        -13,
+        -8
+      ],
+      "starport": "A",
+      "population": 6,
+      "belts": 2,
+      "gasGiants": 2,
+      "navalBase": false,
+      "side": "home",
+      "important": true
+    },
+    {
+      "id": "2204",
+      "name": "Beck's World",
+      "col": 22,
+      "row": 4,
+      "cube": [
+        21,
+        -15,
+        -6
+      ],
+      "starport": "D",
+      "population": 4,
+      "belts": 0,
+      "gasGiants": 1,
+      "navalBase": false,
+      "side": "home",
+      "important": false
+    },
+    {
+      "id": "2205",
+      "name": "Enope",
+      "col": 22,
+      "row": 5,
+      "cube": [
+        21,
+        -16,
+        -5
+      ],
+      "starport": "C",
+      "population": 9,
+      "belts": 0,
+      "gasGiants": 0,
+      "navalBase": false,
+      "side": "home",
+      "important": true
+    },
+    {
+      "id": "2207",
+      "name": "Wochiers",
+      "col": 22,
+      "row": 7,
+      "cube": [
+        21,
+        -18,
+        -3
+      ],
+      "starport": "E",
+      "population": 8,
+      "belts": 0,
+      "gasGiants": 3,
+      "navalBase": false,
+      "side": "home",
+      "important": false
+    },
+    {
+      "id": "2303",
+      "name": "Yorbund",
+      "col": 23,
+      "row": 3,
+      "cube": [
+        22,
+        -14,
+        -8
+      ],
+      "starport": "C",
+      "population": 5,
+      "belts": 2,
+      "gasGiants": 0,
+      "navalBase": false,
+      "side": "home",
+      "important": false
+    },
+    {
+      "id": "2306",
+      "name": "Shionthy",
+      "col": 23,
+      "row": 6,
+      "cube": [
+        22,
+        -17,
+        -5
+      ],
+      "starport": "C",
+      "population": 7,
+      "belts": 1,
+      "gasGiants": 4,
+      "navalBase": false,
+      "side": "home",
+      "important": false
+    },
+    {
+      "id": "2308",
+      "name": "Algine",
+      "col": 23,
+      "row": 8,
+      "cube": [
+        22,
+        -19,
+        -3
+      ],
+      "starport": "X",
+      "population": 9,
+      "belts": 2,
+      "gasGiants": 3,
+      "navalBase": false,
+      "side": "home",
+      "important": true
+    },
+    {
+      "id": "2309",
+      "name": "Yurst",
+      "col": 23,
+      "row": 9,
+      "cube": [
+        22,
+        -20,
+        -2
+      ],
+      "starport": "E",
+      "population": 6,
+      "belts": 2,
+      "gasGiants": 4,
+      "navalBase": false,
+      "side": "home",
+      "important": false
+    },
+    {
+      "id": "2402",
+      "name": "Heya",
+      "col": 24,
+      "row": 2,
+      "cube": [
+        23,
+        -14,
+        -9
+      ],
+      "starport": "B",
+      "population": 7,
+      "belts": 3,
+      "gasGiants": 4,
+      "navalBase": false,
+      "side": "home",
+      "important": true
+    },
+    {
+      "id": "2405",
+      "name": "Keng",
+      "col": 24,
+      "row": 5,
+      "cube": [
+        23,
+        -17,
+        -6
+      ],
+      "starport": "E",
+      "population": 8,
+      "belts": 1,
+      "gasGiants": 2,
+      "navalBase": false,
+      "side": "home",
+      "important": false
+    },
+    {
+      "id": "2406",
+      "name": "Moughas",
+      "col": 24,
+      "row": 6,
+      "cube": [
+        23,
+        -18,
+        -5
+      ],
+      "starport": "C",
+      "population": 5,
+      "belts": 0,
+      "gasGiants": 1,
+      "navalBase": false,
+      "side": "home",
+      "important": false
+    },
+    {
+      "id": "2408",
+      "name": "Rethe",
+      "col": 24,
+      "row": 8,
+      "cube": [
+        23,
+        -20,
+        -3
+      ],
+      "starport": "E",
+      "population": 10,
+      "belts": 2,
+      "gasGiants": 3,
+      "navalBase": false,
+      "side": "home",
+      "important": true
+    },
+    {
+      "id": "2410",
+      "name": "Inthe",
+      "col": 24,
+      "row": 10,
+      "cube": [
+        23,
+        -22,
+        -1
+      ],
+      "starport": "B",
+      "population": 7,
+      "belts": 2,
+      "gasGiants": 3,
+      "navalBase": true,
+      "side": "home",
+      "important": true
+    },
+    {
+      "id": "0111",
+      "name": "Atson",
+      "col": 1,
+      "row": 11,
+      "cube": [
+        0,
+        -11,
+        11
+      ],
+      "starport": "B",
+      "population": 5,
+      "belts": 3,
+      "gasGiants": 3,
+      "navalBase": false,
+      "side": "neutral",
+      "important": true
+    },
+    {
+      "id": "0114",
+      "name": "Yiktor",
+      "col": 1,
+      "row": 14,
+      "cube": [
+        0,
+        -14,
+        14
+      ],
+      "starport": "C",
+      "population": 4,
+      "belts": 2,
+      "gasGiants": 3,
+      "navalBase": false,
+      "side": "neutral",
+      "important": false
+    },
+    {
+      "id": "0115",
+      "name": "Xhosa",
+      "col": 1,
+      "row": 15,
+      "cube": [
+        0,
+        -15,
+        15
+      ],
+      "starport": "E",
+      "population": 1,
+      "belts": 1,
+      "gasGiants": 0,
+      "navalBase": false,
+      "side": "neutral",
+      "important": false
+    },
+    {
+      "id": "0212",
+      "name": "Prinx",
+      "col": 2,
+      "row": 12,
+      "cube": [
+        1,
+        -13,
+        12
+      ],
+      "starport": "C",
+      "population": 6,
+      "belts": 2,
+      "gasGiants": 0,
+      "navalBase": false,
+      "side": "neutral",
+      "important": false
+    },
+    {
+      "id": "0215",
+      "name": "Rushu",
+      "col": 2,
+      "row": 15,
+      "cube": [
+        1,
+        -16,
+        15
+      ],
+      "starport": "E",
+      "population": 6,
+      "belts": 0,
+      "gasGiants": 3,
+      "navalBase": false,
+      "side": "neutral",
+      "important": false
+    },
+    {
+      "id": "0218",
+      "name": "Bael",
+      "col": 2,
+      "row": 18,
+      "cube": [
+        1,
+        -19,
+        18
+      ],
+      "starport": "E",
+      "population": 1,
+      "belts": 1,
+      "gasGiants": 2,
+      "navalBase": false,
+      "side": "neutral",
+      "important": false
+    },
+    {
+      "id": "0311",
+      "name": "Mizan-fel",
+      "col": 3,
+      "row": 11,
+      "cube": [
+        2,
+        -12,
+        10
+      ],
+      "starport": "B",
+      "population": 5,
+      "belts": 2,
+      "gasGiants": 3,
+      "navalBase": false,
+      "side": "neutral",
+      "important": true
+    },
+    {
+      "id": "0412",
+      "name": "Sansibar",
+      "col": 4,
+      "row": 12,
+      "cube": [
+        3,
+        -14,
+        11
+      ],
+      "starport": "B",
+      "population": 3,
+      "belts": 0,
+      "gasGiants": 1,
+      "navalBase": true,
+      "side": "enemy",
+      "important": true
+    },
+    {
+      "id": "0414",
+      "name": "Attica",
+      "col": 4,
+      "row": 14,
+      "cube": [
+        3,
+        -16,
+        13
+      ],
+      "starport": "C",
+      "population": 5,
+      "belts": 1,
+      "gasGiants": 0,
+      "navalBase": false,
+      "side": "neutral",
+      "important": false
+    },
+    {
+      "id": "0416",
+      "name": "Retinae",
+      "col": 4,
+      "row": 16,
+      "cube": [
+        3,
+        -18,
+        15
+      ],
+      "starport": "E",
+      "population": 9,
+      "belts": 1,
+      "gasGiants": 0,
+      "navalBase": false,
+      "side": "neutral",
+      "important": true
+    },
+    {
+      "id": "0511",
+      "name": "Terra Nova",
+      "col": 5,
+      "row": 11,
+      "cube": [
+        4,
+        -13,
+        9
+      ],
+      "starport": "C",
+      "population": 3,
+      "belts": 1,
+      "gasGiants": 2,
+      "navalBase": false,
+      "side": "enemy",
+      "important": false
+    },
+    {
+      "id": "0512",
+      "name": "Asmodeus",
+      "col": 5,
+      "row": 12,
+      "cube": [
+        4,
+        -14,
+        10
+      ],
+      "starport": "E",
+      "population": 4,
+      "belts": 0,
+      "gasGiants": 5,
+      "navalBase": false,
+      "side": "enemy",
+      "important": false
+    },
+    {
+      "id": "0518",
+      "name": "Faisal",
+      "col": 5,
+      "row": 18,
+      "cube": [
+        4,
+        -20,
+        16
+      ],
+      "starport": "D",
+      "population": 4,
+      "belts": 1,
+      "gasGiants": 0,
+      "navalBase": false,
+      "side": "neutral",
+      "important": false
+    },
+    {
+      "id": "0613",
+      "name": "Lebeau",
+      "col": 6,
+      "row": 13,
+      "cube": [
+        5,
+        -16,
+        11
+      ],
+      "starport": "B",
+      "population": 5,
+      "belts": 0,
+      "gasGiants": 1,
+      "navalBase": false,
+      "side": "enemy",
+      "important": true
+    },
+    {
+      "id": "0614",
+      "name": "Querion",
+      "col": 6,
+      "row": 14,
+      "cube": [
+        5,
+        -17,
+        12
+      ],
+      "starport": "B",
+      "population": 7,
+      "belts": 0,
+      "gasGiants": 4,
+      "navalBase": true,
+      "side": "enemy",
+      "important": true
+    },
+    {
+      "id": "0618",
+      "name": "Dekalb",
+      "col": 6,
+      "row": 18,
+      "cube": [
+        5,
+        -21,
+        16
+      ],
+      "starport": "E",
+      "population": 7,
+      "belts": 2,
+      "gasGiants": 0,
+      "navalBase": false,
+      "side": "neutral",
+      "important": false
+    },
+    {
+      "id": "0620",
+      "name": "Winston",
+      "col": 6,
+      "row": 20,
+      "cube": [
+        5,
+        -23,
+        18
+      ],
+      "starport": "E",
+      "population": 5,
+      "belts": 0,
+      "gasGiants": 1,
+      "navalBase": false,
+      "side": "neutral",
+      "important": false
+    },
+    {
+      "id": "0712",
+      "name": "Rapp's World",
+      "col": 7,
+      "row": 12,
+      "cube": [
+        6,
+        -15,
+        9
+      ],
+      "starport": "C",
+      "population": 3,
+      "belts": 0,
+      "gasGiants": 2,
+      "navalBase": false,
+      "side": "enemy",
+      "important": false
+    },
+    {
+      "id": "0717",
+      "name": "Thanber",
+      "col": 7,
+      "row": 17,
+      "cube": [
+        6,
+        -20,
+        14
+      ],
+      "starport": "B",
+      "population": 6,
+      "belts": 1,
+      "gasGiants": 0,
+      "navalBase": false,
+      "side": "neutral",
+      "important": true
+    },
+    {
+      "id": "0720",
+      "name": "Entrope",
+      "col": 7,
+      "row": 20,
+      "cube": [
+        6,
+        -23,
+        17
+      ],
+      "starport": "E",
+      "population": 10,
+      "belts": 1,
+      "gasGiants": 0,
+      "navalBase": false,
+      "side": "neutral",
+      "important": true
+    },
+    {
+      "id": "0820",
+      "name": "Anselhome",
+      "col": 8,
+      "row": 20,
+      "cube": [
+        7,
+        -24,
+        17
+      ],
+      "starport": "C",
+      "population": 5,
+      "belts": 0,
+      "gasGiants": 1,
+      "navalBase": false,
+      "side": "neutral",
+      "important": false
+    },
+    {
+      "id": "0911",
+      "name": "Caloran",
+      "col": 9,
+      "row": 11,
+      "cube": [
+        8,
+        -15,
+        7
+      ],
+      "starport": "C",
+      "population": 7,
+      "belts": 1,
+      "gasGiants": 0,
+      "navalBase": false,
+      "side": "neutral",
+      "important": false
+    },
+    {
+      "id": "0912",
+      "name": "899-076",
+      "col": 9,
+      "row": 12,
+      "cube": [
+        8,
+        -16,
+        8
+      ],
+      "starport": "E",
+      "population": 3,
+      "belts": 2,
+      "gasGiants": 0,
+      "navalBase": false,
+      "side": "neutral",
+      "important": false
+    },
+    {
+      "id": "0915",
+      "name": "Quare",
+      "col": 9,
+      "row": 15,
+      "cube": [
+        8,
+        -19,
+        11
+      ],
+      "starport": "B",
+      "population": 5,
+      "belts": 0,
+      "gasGiants": 4,
+      "navalBase": false,
+      "side": "neutral",
+      "important": true
+    },
+    {
+      "id": "0919",
+      "name": "Zeta 2",
+      "col": 9,
+      "row": 19,
+      "cube": [
+        8,
+        -23,
+        15
+      ],
+      "starport": "X",
+      "population": 0,
+      "belts": 2,
+      "gasGiants": 0,
+      "navalBase": false,
+      "side": "neutral",
+      "important": false
+    },
+    {
+      "id": "1011",
+      "name": "Arden",
+      "col": 10,
+      "row": 11,
+      "cube": [
+        9,
+        -16,
+        7
+      ],
+      "starport": "B",
+      "population": 9,
+      "belts": 1,
+      "gasGiants": 0,
+      "navalBase": false,
+      "side": "neutral",
+      "important": true
+    },
+    {
+      "id": "1018",
+      "name": "Choleosti",
+      "col": 10,
+      "row": 18,
+      "cube": [
+        9,
+        -23,
+        14
+      ],
+      "starport": "C",
+      "population": 1,
+      "belts": 0,
+      "gasGiants": 1,
+      "navalBase": false,
+      "side": "home",
+      "important": false
+    },
+    {
+      "id": "1020",
+      "name": "Margesi",
+      "col": 10,
+      "row": 20,
+      "cube": [
+        9,
+        -25,
+        16
+      ],
+      "starport": "C",
+      "population": 6,
+      "belts": 1,
+      "gasGiants": 0,
+      "navalBase": false,
+      "side": "home",
+      "important": false
+    },
+    {
+      "id": "1116",
+      "name": "Frenzie",
+      "col": 11,
+      "row": 16,
+      "cube": [
+        10,
+        -21,
+        11
+      ],
+      "starport": "A",
+      "population": 4,
+      "belts": 1,
+      "gasGiants": 0,
+      "navalBase": true,
+      "side": "home",
+      "important": true
+    },
+    {
+      "id": "1118",
+      "name": "Garda-Vilis",
+      "col": 11,
+      "row": 18,
+      "cube": [
+        10,
+        -23,
+        13
+      ],
+      "starport": "B",
+      "population": 8,
+      "belts": 1,
+      "gasGiants": 2,
+      "navalBase": false,
+      "side": "home",
+      "important": true
+    },
+    {
+      "id": "1119",
+      "name": "Vilis",
+      "col": 11,
+      "row": 19,
+      "cube": [
+        10,
+        -24,
+        14
+      ],
+      "starport": "A",
+      "population": 9,
+      "belts": 2,
+      "gasGiants": 0,
+      "navalBase": false,
+      "side": "home",
+      "important": true
+    },
+    {
+      "id": "1212",
+      "name": "Digitis",
+      "col": 12,
+      "row": 12,
+      "cube": [
+        11,
+        -18,
+        7
+      ],
+      "starport": "E",
+      "population": 6,
+      "belts": 2,
+      "gasGiants": 0,
+      "navalBase": false,
+      "side": "neutral",
+      "important": false
+    },
+    {
+      "id": "1213",
+      "name": "Edinina",
+      "col": 12,
+      "row": 13,
+      "cube": [
+        11,
+        -19,
+        8
+      ],
+      "starport": "E",
+      "population": 2,
+      "belts": 0,
+      "gasGiants": 1,
+      "navalBase": false,
+      "side": "neutral",
+      "important": false
+    },
+    {
+      "id": "1214",
+      "name": "728-907",
+      "col": 12,
+      "row": 14,
+      "cube": [
+        11,
+        -20,
+        9
+      ],
+      "starport": "E",
+      "population": 0,
+      "belts": 1,
+      "gasGiants": 0,
+      "navalBase": false,
+      "side": "home",
+      "important": false
+    },
+    {
+      "id": "1216",
+      "name": "Stellatio",
+      "col": 12,
+      "row": 16,
+      "cube": [
+        11,
+        -22,
+        11
+      ],
+      "starport": "D",
+      "population": 4,
+      "belts": 1,
+      "gasGiants": 0,
+      "navalBase": false,
+      "side": "home",
+      "important": false
+    },
+    {
+      "id": "1217",
+      "name": "Arkadia",
+      "col": 12,
+      "row": 17,
+      "cube": [
+        11,
+        -23,
+        12
+      ],
+      "starport": "E",
+      "population": 8,
+      "belts": 0,
+      "gasGiants": 2,
+      "navalBase": false,
+      "side": "home",
+      "important": false
+    },
+    {
+      "id": "1311",
+      "name": "Tremous Dex",
+      "col": 13,
+      "row": 11,
+      "cube": [
+        12,
+        -17,
+        5
+      ],
+      "starport": "B",
+      "population": 4,
+      "belts": 0,
+      "gasGiants": 1,
+      "navalBase": false,
+      "side": "neutral",
+      "important": true
+    },
+    {
+      "id": "1315",
+      "name": "Mirriam",
+      "col": 13,
+      "row": 15,
+      "cube": [
+        12,
+        -21,
+        9
+      ],
+      "starport": "E",
+      "population": 3,
+      "belts": 1,
+      "gasGiants": 0,
+      "navalBase": true,
+      "side": "home",
+      "important": true
+    },
+    {
+      "id": "1320",
+      "name": "Saurus",
+      "col": 13,
+      "row": 20,
+      "cube": [
+        12,
+        -26,
+        14
+      ],
+      "starport": "D",
+      "population": 5,
+      "belts": 2,
+      "gasGiants": 0,
+      "navalBase": false,
+      "side": "home",
+      "important": false
+    },
+    {
+      "id": "1411",
+      "name": "Rangent",
+      "col": 14,
+      "row": 11,
+      "cube": [
+        13,
+        -18,
+        5
+      ],
+      "starport": "E",
+      "population": 6,
+      "belts": 0,
+      "gasGiants": 3,
+      "navalBase": false,
+      "side": "neutral",
+      "important": false
+    },
+    {
+      "id": "1413",
+      "name": "Denotam",
+      "col": 14,
+      "row": 13,
+      "cube": [
+        13,
+        -20,
+        7
+      ],
+      "starport": "B",
+      "population": 5,
+      "belts": 2,
+      "gasGiants": 4,
+      "navalBase": true,
+      "side": "home",
+      "important": true
+    },
+    {
+      "id": "1417",
+      "name": "Ficant",
+      "col": 14,
+      "row": 17,
+      "cube": [
+        13,
+        -24,
+        11
+      ],
+      "starport": "E",
+      "population": 3,
+      "belts": 1,
+      "gasGiants": 0,
+      "navalBase": false,
+      "side": "home",
+      "important": false
+    },
+    {
+      "id": "1511",
+      "name": "Tionale",
+      "col": 15,
+      "row": 11,
+      "cube": [
+        14,
+        -18,
+        4
+      ],
+      "starport": "C",
+      "population": 3,
+      "belts": 1,
+      "gasGiants": 0,
+      "navalBase": false,
+      "side": "neutral",
+      "important": false
+    },
+    {
+      "id": "1515",
+      "name": "Calit",
+      "col": 15,
+      "row": 15,
+      "cube": [
+        14,
+        -22,
+        8
+      ],
+      "starport": "C",
+      "population": 8,
+      "belts": 0,
+      "gasGiants": 1,
+      "navalBase": false,
+      "side": "home",
+      "important": false
+    },
+    {
+      "id": "1519",
+      "name": "Asgard",
+      "col": 15,
+      "row": 19,
+      "cube": [
+        14,
+        -26,
+        12
+      ],
+      "starport": "X",
+      "population": 7,
+      "belts": 2,
+      "gasGiants": 0,
+      "navalBase": false,
+      "side": "home",
+      "important": false
+    },
+    {
+      "id": "1520",
+      "name": "Tavonni",
+      "col": 15,
+      "row": 20,
+      "cube": [
+        14,
+        -27,
+        13
+      ],
+      "starport": "E",
+      "population": 0,
+      "belts": 3,
+      "gasGiants": 4,
+      "navalBase": false,
+      "side": "home",
+      "important": false
+    },
+    {
+      "id": "1611",
+      "name": "Phlume",
+      "col": 16,
+      "row": 11,
+      "cube": [
+        15,
+        -19,
+        4
+      ],
+      "starport": "C",
+      "population": 6,
+      "belts": 1,
+      "gasGiants": 0,
+      "navalBase": false,
+      "side": "home",
+      "important": false
+    },
+    {
+      "id": "1711",
+      "name": "Extolay",
+      "col": 17,
+      "row": 11,
+      "cube": [
+        16,
+        -19,
+        3
+      ],
+      "starport": "B",
+      "population": 8,
+      "belts": 1,
+      "gasGiants": 0,
+      "navalBase": true,
+      "side": "home",
+      "important": true
+    },
+    {
+      "id": "1719",
+      "name": "Lanth",
+      "col": 17,
+      "row": 19,
+      "cube": [
+        16,
+        -27,
+        11
+      ],
+      "starport": "A",
+      "population": 5,
+      "belts": 1,
+      "gasGiants": 0,
+      "navalBase": true,
+      "side": "home",
+      "important": true
+    },
+    {
+      "id": "1811",
+      "name": "Dinom",
+      "col": 18,
+      "row": 11,
+      "cube": [
+        17,
+        -20,
+        3
+      ],
+      "starport": "D",
+      "population": 5,
+      "belts": 0,
+      "gasGiants": 1,
+      "navalBase": false,
+      "side": "home",
+      "important": false
+    },
+    {
+      "id": "1815",
+      "name": "Ghandi",
+      "col": 18,
+      "row": 15,
+      "cube": [
+        17,
+        -24,
+        7
+      ],
+      "starport": "B",
+      "population": 4,
+      "belts": 0,
+      "gasGiants": 3,
+      "navalBase": true,
+      "side": "home",
+      "important": true
+    },
+    {
+      "id": "1817",
+      "name": "Victoria",
+      "col": 18,
+      "row": 17,
+      "cube": [
+        17,
+        -26,
+        9
+      ],
+      "starport": "D",
+      "population": 7,
+      "belts": 1,
+      "gasGiants": 2,
+      "navalBase": false,
+      "side": "home",
+      "important": false
+    },
+    {
+      "id": "1912",
+      "name": "Dinomn",
+      "col": 19,
+      "row": 12,
+      "cube": [
+        18,
+        -21,
+        3
+      ],
+      "starport": "B",
+      "population": 6,
+      "belts": 0,
+      "gasGiants": 4,
+      "navalBase": false,
+      "side": "home",
+      "important": true
+    },
+    {
+      "id": "1916",
+      "name": "Ylaven",
+      "col": 19,
+      "row": 16,
+      "cube": [
+        18,
+        -25,
+        7
+      ],
+      "starport": "X",
+      "population": 5,
+      "belts": 2,
+      "gasGiants": 2,
+      "navalBase": false,
+      "side": "home",
+      "important": false
+    },
+    {
+      "id": "1918",
+      "name": "Sonthert",
+      "col": 19,
+      "row": 18,
+      "cube": [
+        18,
+        -27,
+        9
+      ],
+      "starport": "D",
+      "population": 6,
+      "belts": 1,
+      "gasGiants": 4,
+      "navalBase": false,
+      "side": "home",
+      "important": false
+    },
+    {
+      "id": "1920",
+      "name": "D'Ganzio",
+      "col": 19,
+      "row": 20,
+      "cube": [
+        18,
+        -29,
+        11
+      ],
+      "starport": "B",
+      "population": 4,
+      "belts": 1,
+      "gasGiants": 2,
+      "navalBase": true,
+      "side": "home",
+      "important": true
+    },
+    {
+      "id": "2011",
+      "name": "Wypoc",
+      "col": 20,
+      "row": 11,
+      "cube": [
+        19,
+        -21,
+        2
+      ],
+      "starport": "E",
+      "population": 5,
+      "belts": 2,
+      "gasGiants": 2,
+      "navalBase": false,
+      "side": "home",
+      "important": false
+    },
+    {
+      "id": "2111",
+      "name": "Djinni",
+      "col": 21,
+      "row": 11,
+      "cube": [
+        20,
+        -21,
+        1
+      ],
+      "starport": "X",
+      "population": 0,
+      "belts": 2,
+      "gasGiants": 2,
+      "navalBase": false,
+      "side": "home",
+      "important": false
+    },
+    {
+      "id": "2112",
+      "name": "Rech",
+      "col": 21,
+      "row": 12,
+      "cube": [
+        20,
+        -22,
+        2
+      ],
+      "starport": "D",
+      "population": 7,
+      "belts": 0,
+      "gasGiants": 1,
+      "navalBase": false,
+      "side": "home",
+      "important": false
+    },
+    {
+      "id": "2212",
+      "name": "K'Kirka",
+      "col": 22,
+      "row": 12,
+      "cube": [
+        21,
+        -23,
+        2
+      ],
+      "starport": "C",
+      "population": 3,
+      "belts": 0,
+      "gasGiants": 2,
+      "navalBase": false,
+      "side": "home",
+      "important": false
+    },
+    {
+      "id": "2215",
+      "name": "Quopist",
+      "col": 22,
+      "row": 15,
+      "cube": [
+        21,
+        -26,
+        5
+      ],
+      "starport": "B",
+      "population": 6,
+      "belts": 2,
+      "gasGiants": 1,
+      "navalBase": false,
+      "side": "home",
+      "important": true
+    },
+    {
+      "id": "2311",
+      "name": "Treece",
+      "col": 23,
+      "row": 11,
+      "cube": [
+        22,
+        -22,
+        0
+      ],
+      "starport": "D",
+      "population": 8,
+      "belts": 1,
+      "gasGiants": 0,
+      "navalBase": false,
+      "side": "home",
+      "important": false
+    },
+    {
+      "id": "2313",
+      "name": "Echiste",
+      "col": 23,
+      "row": 13,
+      "cube": [
+        22,
+        -24,
+        2
+      ],
+      "starport": "C",
+      "population": 3,
+      "belts": 2,
+      "gasGiants": 0,
+      "navalBase": false,
+      "side": "home",
+      "important": false
+    },
+    {
+      "id": "2314",
+      "name": "Pirema",
+      "col": 23,
+      "row": 14,
+      "cube": [
+        22,
+        -25,
+        3
+      ],
+      "starport": "D",
+      "population": 1,
+      "belts": 0,
+      "gasGiants": 2,
+      "navalBase": false,
+      "side": "home",
+      "important": false
+    },
+    {
+      "id": "2317",
+      "name": "Rhise",
+      "col": 23,
+      "row": 17,
+      "cube": [
+        22,
+        -28,
+        6
+      ],
+      "starport": "C",
+      "population": 5,
+      "belts": 1,
+      "gasGiants": 0,
+      "navalBase": false,
+      "side": "home",
+      "important": false
+    },
+    {
+      "id": "2319",
+      "name": "Ivendo",
+      "col": 23,
+      "row": 19,
+      "cube": [
+        22,
+        -30,
+        8
+      ],
+      "starport": "B",
+      "population": 6,
+      "belts": 1,
+      "gasGiants": 2,
+      "navalBase": true,
+      "side": "home",
+      "important": true
+    },
+    {
+      "id": "2411",
+      "name": "Keanou",
+      "col": 24,
+      "row": 11,
+      "cube": [
+        23,
+        -23,
+        0
+      ],
+      "starport": "C",
+      "population": 3,
+      "belts": 1,
+      "gasGiants": 3,
+      "navalBase": false,
+      "side": "home",
+      "important": false
+    },
+    {
+      "id": "2414",
+      "name": "Tureded",
+      "col": 24,
+      "row": 14,
+      "cube": [
+        23,
+        -26,
+        3
+      ],
+      "starport": "C",
+      "population": 5,
+      "belts": 1,
+      "gasGiants": 4,
+      "navalBase": false,
+      "side": "home",
+      "important": false
+    },
+    {
+      "id": "2415",
+      "name": "Vreibefger",
+      "col": 24,
+      "row": 15,
+      "cube": [
+        23,
+        -27,
+        4
+      ],
+      "starport": "E",
+      "population": 5,
+      "belts": 0,
+      "gasGiants": 1,
+      "navalBase": false,
+      "side": "home",
+      "important": false
+    },
+    {
+      "id": "2416",
+      "name": "La'Belle",
+      "col": 24,
+      "row": 16,
+      "cube": [
+        23,
+        -28,
+        5
+      ],
+      "starport": "C",
+      "population": 1,
+      "belts": 0,
+      "gasGiants": 1,
+      "navalBase": false,
+      "side": "home",
+      "important": false
+    },
+    {
+      "id": "2417",
+      "name": "Equus",
+      "col": 24,
+      "row": 17,
+      "cube": [
+        23,
+        -29,
+        6
+      ],
+      "starport": "B",
+      "population": 8,
+      "belts": 0,
+      "gasGiants": 2,
+      "navalBase": false,
+      "side": "home",
+      "important": true
+    },
+    {
+      "id": "2418",
+      "name": "Icetina",
+      "col": 24,
+      "row": 18,
+      "cube": [
+        23,
+        -30,
+        7
+      ],
+      "starport": "B",
+      "population": 5,
+      "belts": 0,
+      "gasGiants": 1,
+      "navalBase": true,
+      "side": "home",
+      "important": true
+    },
+    {
+      "id": "2419",
+      "name": "Cogri",
+      "col": 24,
+      "row": 19,
+      "cube": [
+        23,
+        -31,
+        8
+      ],
+      "starport": "C",
+      "population": 6,
+      "belts": 3,
+      "gasGiants": 2,
+      "navalBase": false,
+      "side": "home",
+      "important": false
+    },
+    {
+      "id": "2420",
+      "name": "Skull",
+      "col": 24,
+      "row": 20,
+      "cube": [
+        23,
+        -32,
+        9
+      ],
+      "starport": "C",
+      "population": 7,
+      "belts": 0,
+      "gasGiants": 1,
+      "navalBase": true,
+      "side": "home",
+      "important": true
+    }
+  ],
+  "lanes": [
+    {
+      "a": "0101",
+      "b": "0102",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "0101",
+      "b": "0103",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "0102",
+      "b": "0103",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "0102",
+      "b": "0202",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "0102",
+      "b": "0303",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "0103",
+      "b": "0104",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "0103",
+      "b": "0202",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "0103",
+      "b": "0303",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "0103",
+      "b": "0304",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "0104",
+      "b": "0303",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "0104",
+      "b": "0304",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "0108",
+      "b": "0307",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "0202",
+      "b": "0303",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "0202",
+      "b": "0304",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "0301",
+      "b": "0303",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "0303",
+      "b": "0304",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "0303",
+      "b": "0503",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "0304",
+      "b": "0503",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "0605",
+      "b": "0705",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "0607",
+      "b": "0608",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "0607",
+      "b": "0808",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "0608",
+      "b": "0610",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "0608",
+      "b": "0710",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "0608",
+      "b": "0807",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "0608",
+      "b": "0808",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "0610",
+      "b": "0710",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "0610",
+      "b": "0810",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "0610",
+      "b": "0511",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "0610",
+      "b": "0512",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "0610",
+      "b": "0712",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "0703",
+      "b": "0704",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "0703",
+      "b": "0705",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "0703",
+      "b": "0904",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "0704",
+      "b": "0705",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "0704",
+      "b": "0904",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "0705",
+      "b": "0805",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "0705",
+      "b": "0904",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "0710",
+      "b": "0808",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "0710",
+      "b": "0810",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "0805",
+      "b": "0904",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "0805",
+      "b": "1005",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "0805",
+      "b": "1006",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "0807",
+      "b": "0808",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "0807",
+      "b": "1006",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "0808",
+      "b": "0810",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "0808",
+      "b": "0909",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "0810",
+      "b": "0911",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "0810",
+      "b": "1011",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "0901",
+      "b": "0902",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "0901",
+      "b": "1102",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "0902",
+      "b": "0904",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "0902",
+      "b": "1102",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "0902",
+      "b": "1103",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "0904",
+      "b": "1004",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "0904",
+      "b": "1005",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "0904",
+      "b": "1103",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1004",
+      "b": "1005",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "1004",
+      "b": "1006",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1004",
+      "b": "1103",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1004",
+      "b": "1106",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1004",
+      "b": "1204",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1005",
+      "b": "1006",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "1005",
+      "b": "1106",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "1005",
+      "b": "1204",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1006",
+      "b": "1106",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "1010",
+      "b": "1110",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "1010",
+      "b": "0911",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "1010",
+      "b": "1011",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "1102",
+      "b": "1103",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "1102",
+      "b": "1201",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "1103",
+      "b": "1201",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1103",
+      "b": "1204",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1106",
+      "b": "1204",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1106",
+      "b": "1305",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1106",
+      "b": "1307",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1110",
+      "b": "1209",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "1110",
+      "b": "1210",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "1110",
+      "b": "1011",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1110",
+      "b": "1311",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1201",
+      "b": "1401",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1201",
+      "b": "1402",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1204",
+      "b": "1305",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "1209",
+      "b": "1210",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "1209",
+      "b": "1311",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1210",
+      "b": "1011",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1210",
+      "b": "1311",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "1305",
+      "b": "1307",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1401",
+      "b": "1402",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "1510",
+      "b": "1311",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1510",
+      "b": "1511",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "1510",
+      "b": "1711",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1604",
+      "b": "1705",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "1604",
+      "b": "1706",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1604",
+      "b": "1803",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1604",
+      "b": "1805",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1607",
+      "b": "1706",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1705",
+      "b": "1706",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "1705",
+      "b": "1803",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1705",
+      "b": "1805",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "1705",
+      "b": "1806",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1705",
+      "b": "1904",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1706",
+      "b": "1805",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "1706",
+      "b": "1806",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "1706",
+      "b": "1807",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1802",
+      "b": "1803",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "1802",
+      "b": "1903",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "1802",
+      "b": "1904",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1803",
+      "b": "1805",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1803",
+      "b": "1903",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "1803",
+      "b": "1904",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "1805",
+      "b": "1806",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "1805",
+      "b": "1807",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1805",
+      "b": "1904",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1805",
+      "b": "2005",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1806",
+      "b": "1807",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "1806",
+      "b": "2005",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1806",
+      "b": "2007",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1807",
+      "b": "1808",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "1807",
+      "b": "1809",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1807",
+      "b": "2007",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1808",
+      "b": "1809",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "1808",
+      "b": "1909",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "1808",
+      "b": "1910",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1808",
+      "b": "2007",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1809",
+      "b": "1810",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "1809",
+      "b": "1909",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "1809",
+      "b": "1910",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "1809",
+      "b": "1711",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1809",
+      "b": "1811",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1810",
+      "b": "1910",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "1810",
+      "b": "1711",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "1810",
+      "b": "1811",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "1810",
+      "b": "1912",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1903",
+      "b": "1904",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "1904",
+      "b": "2005",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1909",
+      "b": "1910",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "1909",
+      "b": "2007",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1910",
+      "b": "2110",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1910",
+      "b": "1711",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1910",
+      "b": "1811",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1910",
+      "b": "1912",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1910",
+      "b": "2011",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1910",
+      "b": "2111",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "2005",
+      "b": "2007",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "2005",
+      "b": "2106",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "2005",
+      "b": "2204",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "2005",
+      "b": "2205",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "2007",
+      "b": "2106",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "2007",
+      "b": "2207",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "2106",
+      "b": "2205",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "2110",
+      "b": "2111",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "2201",
+      "b": "2202",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "2201",
+      "b": "2402",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "2202",
+      "b": "2204",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "2202",
+      "b": "2303",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "2202",
+      "b": "2402",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "2204",
+      "b": "2205",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "2205",
+      "b": "2207",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "2205",
+      "b": "2306",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "2205",
+      "b": "2405",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "2205",
+      "b": "2406",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "2207",
+      "b": "2308",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "2207",
+      "b": "2408",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "2303",
+      "b": "2402",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "2306",
+      "b": "2308",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "2306",
+      "b": "2405",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "2306",
+      "b": "2406",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "2308",
+      "b": "2309",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "2308",
+      "b": "2406",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "2308",
+      "b": "2408",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "2309",
+      "b": "2408",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "2309",
+      "b": "2410",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "2405",
+      "b": "2406",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "2406",
+      "b": "2408",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "2408",
+      "b": "2410",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "2410",
+      "b": "2311",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "2410",
+      "b": "2411",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "0111",
+      "b": "0212",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "0111",
+      "b": "0311",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "0114",
+      "b": "0115",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "0115",
+      "b": "0215",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "0212",
+      "b": "0311",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "0212",
+      "b": "0412",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "0215",
+      "b": "0416",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "0311",
+      "b": "0412",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "0311",
+      "b": "0511",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "0311",
+      "b": "0512",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "0412",
+      "b": "0414",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "0412",
+      "b": "0511",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "0412",
+      "b": "0512",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "0412",
+      "b": "0613",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "0414",
+      "b": "0416",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "0414",
+      "b": "0613",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "0414",
+      "b": "0614",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "0416",
+      "b": "0518",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "0511",
+      "b": "0512",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "0512",
+      "b": "0613",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "0518",
+      "b": "0618",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "0518",
+      "b": "0717",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "0613",
+      "b": "0614",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "0613",
+      "b": "0712",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "0618",
+      "b": "0717",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "0618",
+      "b": "0720",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "0620",
+      "b": "0720",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "0720",
+      "b": "0820",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "0720",
+      "b": "0919",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "0911",
+      "b": "0912",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "0911",
+      "b": "1011",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "0912",
+      "b": "1011",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "0915",
+      "b": "1116",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "0919",
+      "b": "1018",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "0919",
+      "b": "1118",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "0919",
+      "b": "1119",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1011",
+      "b": "1212",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1018",
+      "b": "1118",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "1018",
+      "b": "1119",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "1020",
+      "b": "1119",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1116",
+      "b": "1118",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1116",
+      "b": "1214",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1116",
+      "b": "1216",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "1116",
+      "b": "1217",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1116",
+      "b": "1315",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1118",
+      "b": "1119",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "1118",
+      "b": "1216",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1118",
+      "b": "1217",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "1119",
+      "b": "1217",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1119",
+      "b": "1320",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1212",
+      "b": "1213",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "1212",
+      "b": "1311",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1212",
+      "b": "1413",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1213",
+      "b": "1214",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "1213",
+      "b": "1315",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1213",
+      "b": "1413",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1214",
+      "b": "1315",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "1214",
+      "b": "1413",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1216",
+      "b": "1217",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "1216",
+      "b": "1315",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1311",
+      "b": "1411",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "1311",
+      "b": "1511",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1315",
+      "b": "1413",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1315",
+      "b": "1515",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1411",
+      "b": "1413",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1411",
+      "b": "1511",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "1413",
+      "b": "1515",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1511",
+      "b": "1611",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "1511",
+      "b": "1711",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1519",
+      "b": "1520",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "1519",
+      "b": "1719",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1520",
+      "b": "1719",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1611",
+      "b": "1711",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "1711",
+      "b": "1811",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "1711",
+      "b": "1912",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1719",
+      "b": "1817",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1719",
+      "b": "1918",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1719",
+      "b": "1920",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1811",
+      "b": "1912",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "1815",
+      "b": "1817",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1815",
+      "b": "1916",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "1817",
+      "b": "1918",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "1912",
+      "b": "2011",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "1912",
+      "b": "2111",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1912",
+      "b": "2112",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "1918",
+      "b": "1920",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "2011",
+      "b": "2111",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "2011",
+      "b": "2112",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "2111",
+      "b": "2112",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "2112",
+      "b": "2212",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "2212",
+      "b": "2313",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "2215",
+      "b": "2314",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "2215",
+      "b": "2317",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "2215",
+      "b": "2414",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "2215",
+      "b": "2415",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "2215",
+      "b": "2416",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "2311",
+      "b": "2411",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "2313",
+      "b": "2314",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "2314",
+      "b": "2414",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "2317",
+      "b": "2319",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "2317",
+      "b": "2416",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "2317",
+      "b": "2417",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "2317",
+      "b": "2418",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "2319",
+      "b": "2417",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "2319",
+      "b": "2418",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "2319",
+      "b": "2419",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "2319",
+      "b": "2420",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "2414",
+      "b": "2415",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "2415",
+      "b": "2416",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "2415",
+      "b": "2417",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "2416",
+      "b": "2417",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "2416",
+      "b": "2418",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "2417",
+      "b": "2418",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "2417",
+      "b": "2419",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "2418",
+      "b": "2419",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "2418",
+      "b": "2420",
+      "d": 2,
+      "long": false
+    },
+    {
+      "a": "2419",
+      "b": "2420",
+      "d": 1,
+      "long": false
+    },
+    {
+      "a": "0503",
+      "b": "0601",
+      "d": 2,
+      "long": true
+    },
+    {
+      "a": "0503",
+      "b": "0703",
+      "d": 2,
+      "long": true
+    },
+    {
+      "a": "1216",
+      "b": "1417",
+      "d": 2,
+      "long": true
+    },
+    {
+      "a": "1320",
+      "b": "1519",
+      "d": 2,
+      "long": true
+    },
+    {
+      "a": "0108",
+      "b": "0111",
+      "d": 3,
+      "long": true
+    },
+    {
+      "a": "0215",
+      "b": "0218",
+      "d": 3,
+      "long": true
+    }
+  ]
+}

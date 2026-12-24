@@ -1,0 +1,24 @@
+Sector	SS	Hex	Name	UWP	Bases	Remarks	Zone	PBG	Allegiance	Stars	{Ix}	(Ex)	[Cx]	Nobility	W	RU
+Spin	B	0901	Condyole	E7A1522-8		Fl He Ni (Vexx)		923	NaHu	F8 V	{ -3 }	(C41-5)	[1214]		10	-240
+Spin	B	0902	Puparkin	C7B3386-9		Fl Lo Varg8		502	NaHu	K8 V M4 V	{ -1 }	(720-2)	[2248]		6	-28
+Spin	B	0904	Chwistyoch	B766766-A	KM	Ag Ga Ri Mr		424	ZhIN	M2 V	{ 5 }	(F6E+4)	[6C49]		15	5040
+Spin	B	0909	Gougeste	C572510-A		He Ni Da	A	420	CsIm	K2 V	{ 0 }	(944-4)	[1515]		10	-576
+Spin	B	1004	Esalin	C565673-8		Ag Ni Ri Da	A	223	NaHu	F3 V M2 V	{ 0 }	(D54-3)	[3625]		9	-780
+Spin	B	1005	Ruby	B400445-B	S	Ni Va		201	ImDd	M1 V M3 V	{ 1 }	(734-1)	[2539]	B	9	-84
+Spin	B	1006	Emerald	B766555-B	S	Ag Ni Ga Pr		534	ImDd	M1 V	{ 2 }	(E46+1)	[3739]	BcC	12	336
+Spin	B	1010	Zenopit	D430546-7		De Ni Po		622	NaHu	M3 V	{ -3 }	(741-4)	[4246]		7	-112
+Spin	B	1102	Riverland	C566A99-9		Hi Pz	A	214	ZhIN	M2 V	{ 1 }	(H9B+2)	[BB6A]		14	3366
+Spin	B	1103	Clan	B672899-A	KM	He Ph Pi Pz	A	901	ZhIN	K8 V	{ 3 }	(B7C+4)	[9B6B]		12	3696
+Spin	B	1106	Jewell	A777999-C	NS	Hi In Ht		623	ImDd	G7 V	{ 5 }	(G8G+5)	[AE6D]	BEf	10	10240
+Spin	B	1110	Zircon	C792668-8	M	He Ni O:1011		624	NaHu	F0 V	{ -2 }	(E52-2)	[6458]		12	-280
+Spin	B	1201	Ao-dai	E410644-7		Na Ni		312	ZhIN	K2 V M3 V	{ -3 }	(851-5)	[4335]		10	-200
+Spin	B	1204	Mongo	A568685-A	NS	Ag Ni Ri		603	ImDd	M6 III M0 V	{ 4 }	(B58+2)	[4A38]	BCf	7	880
+Spin	B	1209	Utoland	C573464-7	M	Ni O:1011		410	NaHu	M0 V	{ -2 }	(631-4)	[2235]		8	-72
+Spin	B	1210	Pequan	E5656B9-4		Ag Ni Ri Da Lt	A	710	NaHu	K5 V	{ -1 }	(853+1)	[7565]		5	120
+Spin	B	1305	Nakege	D591314-5		He Lo Da (minor) Lt	A	501	ImDd	K2 V M0 V	{ -3 }	(520-5)	[1133]	B	14	-50
+Spin	B	1307	Lysen	B592655-A	S	He Ni		623	ImDd	M3 V	{ 1 }	(D55-1)	[4738]	B	12	-325
+Spin	B	1401	Foelen	B638665-8		Ni Da (Chokari)4 Dolp2 O:1103	A	910	ZhIN	K0 V	{ -1 }	(953-3)	[4536]		14	-405
+Spin	B	1402	Farreach	A200400-B	KM	Ni Va Da	A	415	ZhIN	M3 III M0 V	{ 2 }	(C35-2)	[1616]		10	-360
+Spin	B	1510	871-438	E722000-0		Ba He Po Lt		001	NaXX	M3 V M8 V	{ -3 }	(200-5)	[0000]		7	-10
+Spin	B	1604	Louzy	D422A88-8		He Hi In Na Po		110	ImDd	M2 V	{ 0 }	(D99+1)	[AA58]	BE	7	1053
+Spin	B	1607	Grant	X664100-3		Lo Fo Re Lt	R	222	ImDd	K6 V	{ -3 }	(300-5)	[1111]		13	-15

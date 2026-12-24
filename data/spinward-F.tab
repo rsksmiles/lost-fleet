@@ -1,0 +1,27 @@
+Sector	SS	Hex	Name	UWP	Bases	Remarks	Zone	PBG	Allegiance	Stars	{Ix}	(Ex)	[Cx]	Nobility	W	RU
+Spin	F	0911	Caloran	C796746-5		Ag Pi Lt		510	NaHu	G2 V M4 V	{ 0 }	(967-1)	[6744]		6	-378
+Spin	F	0912	899-076	E201300-8		Ic Lo Va		520	NaHu	F7 V	{ -3 }	(720-5)	[1113]		8	-70
+Spin	F	0915	Quare	B200545-9		Ni Va		204	CsIm	M3 V	{ 0 }	(B44-2)	[3537]		10	-352
+Spin	F	0919	Zeta 2	X6B0000-0		Ba He Fo (Viji) Re Lt	R	020	NaXX	M0 V	{ -3 }	(200-5)	[0000]		13	-10
+Spin	F	1011	Arden	B5549CB-9		Hi Pz	A	110	NaHu	G4 V M5 V	{ 2 }	(C8C+4)	[BB7B]		12	4608
+Spin	F	1018	Choleosti	C200100-9		Lo Va		101	ImDd	K9 V M4 V	{ -1 }	(400-5)	[1114]	B	5	-20
+Spin	F	1020	Margesi	C575677-6		Ag Ni Da	A	910	ImDd	K4 V M7 V	{ -1 }	(853-1)	[6556]	BC	10	-120
+Spin	F	1116	Frenzie	A200436-A	N	Ni Va Cp		110	ImDd	M3 III M2 V	{ 1 }	(734+1)	[3549]	BF	5	84
+Spin	F	1118	Garda-Vilis	B978868-A	S	Pa Ph Pi O:1119		512	ImDd	M3 V	{ 2 }	(D7B+2)	[8A5A]	BcDe	14	2002
+Spin	F	1119	Vilis	A593943-A		Hi In		820	ImDd	G5 V M8 V	{ 4 }	(D8E+1)	[6D27]	BEf	9	1456
+Spin	F	1212	Digitis	E53668A-6		Ni		920	NaHu	M3 V	{ -3 }	(851-1)	[8378]		8	-40
+Spin	F	1213	Edinina	E400220-7		Lo Va Da	A	401	CsIm	K6 V M0 V	{ -3 }	(410-5)	[1112]		6	-20
+Spin	F	1214	728-907	E955000-0		Ba Lt		010	ImDd	F1 V M2 V	{ -3 }	(200-5)	[0000]		10	-10
+Spin	F	1216	Stellatio	D5A4420-8		Fl Ni		210	ImDd	M3 V	{ -3 }	(731-5)	[1113]	B	14	-105
+Spin	F	1217	Arkadia	E546845-6		Pa Ph Pi		402	ImDd	G8 V	{ -2 }	(A75-4)	[6634]	BcDe	7	-1400
+Spin	F	1311	Tremous Dex	B511411-C		Ic Ni Ht		201	NaHu	K8 V M5 V	{ 1 }	(734-3)	[1518]		8	-252
+Spin	F	1315	Mirriam	E572300-8	N	He Lo		110	ImDd	F5 V	{ -3 }	(620-5)	[1113]	B	11	-60
+Spin	F	1320	Saurus	D888588-7		Ag Ni Pr (Saurians)		820	ImDd	G8 V M1 V	{ -2 }	(742-2)	[5357]	BcC	13	-112
+Spin	F	1411	Rangent	E67A612-7		Ni Wa		503	NaHu	K8 V	{ -3 }	(851-5)	[2313]		14	-200
+Spin	F	1413	Denotam	B739573-A	N	Ni		324	ImDd	M2 V	{ 1 }	(D45-2)	[2627]	B	9	-520
+Spin	F	1417	Ficant	E567353-5		Lo Lt		910	ImDd	M0 V M1 V	{ -3 }	(520-5)	[1122]	B	13	-50
+Spin	F	1511	Tionale	C674321-8		Lo Da (minor)	A	910	CsIm	M2 V M5 V	{ -2 }	(620-5)	[1114]		11	-60
+Spin	F	1515	Calit	C434887-7		Ph		501	ImDd	K9 V M1 V	{ -1 }	(A77-1)	[8757]	Be	4	-490
+Spin	F	1519	Asgard	X5437C7-5		Po Pi Fo Lt	R	520	ImDd	F5 V M1 V	{ -2 }	(965-2)	[7555]		13	-540
+Spin	F	1520	Tavonni	E567000-0		Ba Lt		034	ImDd	G6 V	{ -3 }	(200-5)	[0000]		10	-10
+Spin	F	1611	Phlume	C887624-8		Ag Ni Ga Ri		710	ImDd	G5 V M8 V	{ 0 }	(954-2)	[4636]	BC	5	-360
