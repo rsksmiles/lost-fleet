@@ -203,3 +203,54 @@ impossible speeds (0.25c at 30 ls). Changes, rule set 3 only:
   pulled. (Also stops duplicate wreck reports for battle-killed groups
   drifting through a body.) Rule sets 1 and 2 are unaffected either way —
   verified bit-for-bit against v12 again.
+
+---
+
+## Full solar system (2026-12-24) — replaces the three-body sketch
+
+Requested after the orbit/sandbox work: populate rule set 3 with the real
+solar system, textured, in **every** slow-sea battle (not just the sandbox).
+
+- **22 bodies.** `mkBodies()` now builds the Sun, the eight planets
+  (Mercury → Neptune) and their major moons (Luna; Phobos, Deimos; Io,
+  Europa, Ganymede, Callisto; Titan, Rhea, Iapetus; Titania, Oberon;
+  Triton). Distances and radii are **compressed to a playable layout**, not
+  to scale — the ordering is real, the ratios are not. The Sun stays fixed at
+  (0, -400), gm 0.25, r 14. Planet orbit radii run 150 (Mercury) → 2000
+  (Neptune); moons orbit their planet at 10–62 ls. Same circular-orbit maths
+  as before (`w = sqrt(parent gm / orbit^3)`, `bodyAt` recursing through the
+  parent chain), so determinism and the gravity/orbit/slingshot orders carry
+  over unchanged. The old Giant/Rock/Moon trio is gone, so the brief's Step-7
+  test rings (gas giant at orbit 400, gm 0.1, 10-ls ring) no longer match the
+  live bodies; the determinism and "no crash / all finish" tests still hold.
+- **Textured rendering.** Real equirectangular surface maps live in
+  `assets/textures/` (planetpixelemporium maps via the threex.planets repo;
+  see `CREDITS.txt`). Each is baked once into a round, limb-darkened disc; at
+  draw time a Sun-lit terminator gives the night side, and Saturn/Uranus get
+  rings. The bake never reads pixels back (no `getImageData`), so it works
+  when the file is opened straight off disk; a texture that fails to load
+  falls back to the body's flat colour. Small moons are flat-coloured by
+  design. Interface-side only — the simulation stays DOM-free and portable.
+- **Settings (cog, top left).** `Sim.orbitMul` scales the speed a formation
+  holds in orbit (1.0 = the natural circular speed `sqrt(gm/d)`; lower reads
+  as a gentle "normal" orbit). It is stored in the tape so replays reproduce,
+  and persisted (with the texture/orbit-line render toggles) in
+  `localStorage` under `oldlight-settings`. Default 1.0 keeps older recordings
+  bit-identical.
+- **Orbit approach / picker.** The Sun's "Close" (25 ls) ring is removed — at
+  that height a Sun orbit ran at full cruise (0.10c), the "relativistic
+  insertion" the playtest flagged. The body picker is built from the live body
+  list and wraps to hold all 22. The empty-sea camera frames the fleet with
+  the inner system (bodies within 650 ls of the Sun); zoom out for the giants.
+- **Orbit sense fixed counter-clockwise** (`Sim.orbitDir = -1`), not "whichever
+  way it swung". The planets run clockwise about the Sun, and at the offered
+  rings a group's orbital speed is close to a planet's own heliocentric speed;
+  in that regime the prograde (clockwise) sense cusps the world-frame path into
+  a figure-8 and can even fail to capture, while the retrograde (counter-
+  clockwise) loop stays clean. Node check: clockwise flung the group to 7500 ls;
+  counter-clockwise holds the ring with zero path self-crossings, deterministic.
+- **Verified (Node + browser smoke):** 22 bodies built; a Sun orbit falls in
+  930 → 60 ls and holds the ring with no overshoot; `orbitMul` 0.3–1.5× all
+  hold station without NaN; same seed twice is identical. In the browser the
+  system renders (Sun corona, planets on orbit rings), textures load over
+  `file://`, and the settings modal works, with a clean console.

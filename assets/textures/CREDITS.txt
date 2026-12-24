@@ -1,0 +1,23 @@
+Planet and moon surface maps (equirectangular)
+================================================
+
+Source: James Hastings-Trew, "Planet Texture Maps"
+        http://planetpixelemporium.com/planets.html
+Bundled via: jeromeetienne/threex.planets (GitHub)
+        https://github.com/jeromeetienne/threex.planets
+
+These maps are made available by the author for free use in
+non-commercial and commercial projects. See the source page for the
+author's terms. Several are derived from NASA/USGS imagery, which is in
+the public domain.
+
+Files:
+  sunmap.jpg, mercurymap.jpg, venusmap.jpg, earthmap1k.jpg,
+  marsmap1k.jpg, jupitermap.jpg, saturnmap.jpg, saturnringcolor.jpg,
+  uranusmap.jpg, uranusringcolour.jpg, neptunemap.jpg, plutomap1k.jpg,
+  moonmap1k.jpg
+
+Smaller moons (Galilean moons, Titan, Phobos/Deimos, etc.) are drawn
+with procedural colour, not photographic textures.
+
+Downloaded 2026-12-24 for "Old light" (the-lost-fleet / last-frontier.html).

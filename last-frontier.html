@@ -2,6 +2,45 @@
 <!--
 Old light — change history (newest first). Current version: 14.
 
+Solar system + settings, 2026-12-24: rule set 3 now holds the whole solar system.
+  - mkBodies() builds the Sun, the eight planets and their major moons (22 bodies) on
+    circular orbits - distances and radii compressed to a playable layout, the ordering
+    real. Gravity, orbits and slingshots all work against any of them. Every slow-sea
+    battle gets it, not just the sandbox.
+  - The planets are drawn from real equirectangular surface maps (assets/textures/, from
+    planetpixelemporium via threex.planets), baked once into a lit, limb-darkened disc,
+    with a Sun-lit terminator and rings for Saturn and Uranus. Nothing reads pixels back,
+    so it works opened straight off disk; a missing texture falls back to flat colour.
+  - A cog (top left) opens Settings: an orbit-speed dial (Sim.orbitMul, 1.0 = the natural
+    circular speed, carried in the tape so replays reproduce), and toggles for planet
+    textures and orbit lines for weaker machines. Saved in localStorage.
+  - The body picker is built from the real body list and wraps to hold all 22. The Sun's
+    "Close" ring (25 ls) is removed - at that height a Sun orbit was full cruise speed.
+  - The empty-sea camera frames your fleet with the inner system; zoom out for the giants.
+  - Orbit sense is fixed counter-clockwise (Sim.orbitDir -1), not "whichever way it swung".
+    The planets run clockwise about the Sun, and at the rings on offer a group's orbital
+    speed is close to a planet's own heliocentric speed; the clockwise (prograde) sense
+    cusped the world-frame path into a figure-8 and could even fail to capture, while the
+    counter-clockwise (retrograde) loop stays clean. Checked in Node: clockwise flung the
+    group out to 7500 ls; counter-clockwise holds the ring with zero self-crossings.
+
+Ghost-direction fix, 2026-12-24: forecast outlines pointed the wrong way.
+  - The hollow "where it will be" outlines were drawn along the formation's facing, the
+    way its nose points. That is right for a solid ship (it may be retro-burning nose-back
+    to brake, or holding shields to the enemy), but on a ghost it looked backwards: a
+    formation holding course while the Sun's gravity sped it up thrusts astern to hold
+    speed, so its facing points behind its travel. Ghost/forecast outlines now orient by
+    velocity - the way they are going - matching the speed arrow. Solid ships are unchanged.
+    Drawing only; the simulation and determinism are untouched.
+
+Split crash fix, 2026-12-24: splitting a formation made the picture throw and freeze.
+  - A split adds the new formations to sim.groups at once, but the flagship only learns
+    of them when their light arrives (the split-news handler backfills their intents and
+    rebuilds the cards). The intentions-drawing loop read intents[i].order before its
+    visibility check, so in that gap it dereferenced a formation it did not yet know and
+    threw - killing the animation frame, so the whole fleet vanished. It now reads
+    visibility first and skips a formation with no intent yet.
+
 v14 fixes, 2026-12-23: orbit, order popups, projection, and an empty-sea sandbox.
   - Orbit now flies the formation in to the chosen body from any range and brakes onto
     the ring, instead of only holding station once already there. Ordering Orbit from
@@ -240,6 +279,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor
 </style>
 <header id="hdr">
   <div class="hrow">
+    <button id="cog" title="Settings" aria-label="Settings">⚙</button>
     <div class="row" id="panels" role="group" aria-label="Panels">
       <button id="pl" aria-pressed="false" title="My groups">My</button>
       <button id="pr" aria-pressed="false" title="Enemy groups">Foes</button>
@@ -274,6 +314,17 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor
   <p id="brief"></p>
 </header>
 <div id="popup" hidden><div class="row" id="poprow"></div></div>
+<div id="settings" hidden>
+  <div class="panel">
+    <h2>Settings</h2>
+    <label>Orbit speed <output id="orbval"></output><input type="range" id="orbspeed" min="0.2" max="2" step="0.1"></label>
+    <p class="hint">How fast a formation circles once in orbit. 1.0 is the natural speed; lower reads as a gentle, "normal" orbit. Applies to the slow sea.</p>
+    <label><input type="checkbox" id="settex"> Planet textures</label>
+    <label><input type="checkbox" id="setorb"> Orbit lines</label>
+    <p class="hint">Turn textures off for a lighter picture on a slow machine.</p>
+    <button id="setclose">Done</button>
+  </div>
+</div>
 <aside id="left"><div id="groups"></div></aside>
 <div id="mapbox">
   <canvas id="map" aria-label="Tactical map. Click empty space to set a course, click an enemy formation to attack it."></canvas>
@@ -337,13 +388,23 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor
 #orders .popbtn[aria-expanded="true"]{border-color:var(--own);background:rgba(127,215,255,.1)}
 #popup{position:fixed;z-index:8;background:#0a1420f6;border:1px solid var(--line);border-radius:3px;padding:7px 9px;
       box-shadow:0 8px 28px rgba(0,0,0,.55),inset 0 0 24px rgba(127,215,255,.06)}
-#popup .row{gap:7px}
+#popup .row{gap:7px;flex-wrap:wrap;max-width:min(92vw,520px);max-height:62vh;overflow-y:auto}
 #popup button{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:56px;padding:5px 7px}
 #popup button svg{width:22px;height:22px;color:var(--dim)}
 #popup button small{font-size:11px;color:var(--dim)}
 #popup button:hover{border-color:var(--own)}
 #popup button[aria-pressed="true"]{background:rgba(127,215,255,.12);border-color:var(--own)}
 #popup button[aria-pressed="true"] svg,#popup button[aria-pressed="true"] small{color:var(--own)}
+#popup button:disabled{opacity:.3;pointer-events:none}
+#cog{font-size:15px;line-height:1;padding:3px 7px}
+#settings[hidden]{display:none}
+#settings{position:fixed;inset:0;z-index:12;background:#030609cc;display:flex;align-items:center;justify-content:center}
+#settings .panel{background:#0a1420;border:1px solid var(--line);border-radius:5px;padding:16px 18px;width:min(92vw,340px);display:flex;flex-direction:column;gap:9px;box-shadow:0 10px 40px #000a}
+#settings h2{margin:0 0 2px;font-size:16px;color:var(--own)}
+#settings label{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink)}
+#settings input[type=range]{flex:1}
+#settings .hint{margin:0 0 2px;font-size:11px;color:var(--dim)}
+#settings #setclose{align-self:flex-end;margin-top:2px;border-color:var(--sig);color:var(--sig)}
 #orders legend{padding:0 0 2px;font-size:13px;color:var(--dim)}
 #orders fieldset{border:0;margin:0;padding:0;white-space:nowrap;flex:none}
 #cmds{display:flex;gap:5px;margin-left:auto;flex:none}
@@ -461,6 +522,8 @@ class Sim {
       .forEach(([n,y,l]) => this.add(1,n,this.R.x0+(y?0:40),y0+y,Math.PI,l));
     this.value0 = [0,1].map(s => this.sum(s, () => this.t));
     this.ai = [null, solo ? null : {next:30, last:{}, near:{}, habit:0, seen:0, first:foe.skill, ...foe}];
+    this.orbitMul = 1;   // settings dial: scales the speed a formation holds in orbit (1 = the natural circular speed)
+    this.orbitDir = -1;  // orbit sense: -1 is counter-clockwise on screen. Planets run clockwise about the Sun, so a retrograde loop keeps the world path clean; the other way cusps into a figure-8 when the orbit speed is near the planet's own
     this.bodies = this.rules > 2 ? this.mkBodies() : [];
     this.routed = -1e9; this.live = true;   // the broken fleet (rule set 3); forecast clones are not live
   }
@@ -472,16 +535,34 @@ class Sim {
       hull:CLASSES[k].hull, sh:FACING.map(f => f*CLASSES[k].sh), joined:-1e9, left:Infinity, dead:Infinity, miss:CLASSES[k].miss, grape:5, cl:0, cg:0, cn:0, cm:0}));
     this.groups.push(g); this.record(g);
   }
-  // The heavenly bodies (rule set 3): a fixed sun, two worlds and a moon on circular orbits.
+  // The heavenly bodies (rule set 3): the Sun, the eight planets and their major moons,
+  // on circular orbits. Distances and radii are compressed to a playable layout, not to
+  // scale; the ordering (Mercury out to Neptune, moons about their planet) is real.
   // Positions are never integrated - bodyAt computes them from time, so any moment is exact.
   mkBodies() {
-    const sun = {name:'Sun', gm:.25, r:12, x0:0, y0:-400, p:null, orb:0, w:0, a:0};
+    const sun = {name:'Sun', gm:.25, r:14, x0:0, y0:-400, p:null, orb:0, w:0, a:0};
+    const out = [sun];
     const mk = (name, gm, r, p, orb) => { const b = {name, gm, r, p, orb, w:Math.sqrt(p.gm/(orb*orb*orb)), a:0};
       for (let k=0; k<24; k++) { b.a = this.rnd()*Math.PI*2; const q = this.bodyAt(b, 0);
         if (this.groups.every(g => det.hypot(g.x-q.x, g.y-q.y) >= 60)) break; }   // no body starts on top of a fleet
-      return b; };
-    const giant = mk('Giant', .1, 3, sun, 400), rock = mk('Rock', .02, 1.5, sun, 150), moon = mk('Moon', .002, .6, giant, 20);
-    return [sun, giant, rock, moon];
+      out.push(b); return b; };
+    const earth   = (mk('Mercury', .004, 2.2, sun, 150),
+                     mk('Venus',   .03,  4.0, sun, 260),
+                     mk('Earth',   .035, 4.2, sun, 380));
+    const mars    = mk('Mars',     .012, 3.0, sun, 520);
+    const jupiter = mk('Jupiter',  .09,  12,  sun, 760);
+    const saturn  = mk('Saturn',   .07,  10,  sun, 1120);
+    const uranus  = mk('Uranus',   .045, 7,   sun, 1550);
+    const neptune = mk('Neptune',  .05,  7,   sun, 2000);
+    mk('Moon',     .0008,  1.2, earth,   22);                      // Luna
+    mk('Phobos',   .00005, .5,  mars,    10);  mk('Deimos', .00003, .45, mars, 16);
+    mk('Io',       .0004,  .9,  jupiter, 20);  mk('Europa', .0003,  .8,  jupiter, 28);
+    mk('Ganymede', .0006,  1.1, jupiter, 38);  mk('Callisto', .0005, 1.0, jupiter, 50);
+    mk('Titan',    .0005,  1.1, saturn,  42);  mk('Rhea',   .0001,  .6,  saturn, 26);
+    mk('Iapetus',  .0001,  .6,  saturn,  62);
+    mk('Titania',  .0002,  .7,  uranus,  22);  mk('Oberon', .0002,  .7,  uranus, 32);
+    mk('Triton',   .0004,  .9,  neptune, 24);
+    return out;
   }
   bodyAt(b, t) {   // true position and velocity at time t; orbits run anticlockwise
     if (!b.p) return {x:b.x0, y:b.y0, vx:0, vy:0};
@@ -606,7 +687,7 @@ class Sim {
   forecast(seen, gid, flag, t0, draft, until, act) {   // act: the moment a synchronised order takes effect
       // with until: just run its known orders to that moment
     const S = Object.create(Sim.prototype), me = seen[gid];
-    S.t = Math.floor(me.t); S.rules = this.rules; S.R = this.R; S.news = []; S.report = () => {}; S.bodies = this.bodies;
+    S.t = Math.floor(me.t); S.rules = this.rules; S.R = this.R; S.news = []; S.report = () => {}; S.bodies = this.bodies; S.orbitMul = this.orbitMul; S.orbitDir = this.orbitDir;
     S.see = (e, x, y, t=S.t) => {   // everything holds a straight line here, so the light delay solves exactly
       const p = e.hist[0], a = t-p.t, rx = p.x+p.vx*a-x, ry = p.y+p.vy*a-y, A = 1-p.vx*p.vx-p.vy*p.vy, B = rx*p.vx+ry*p.vy, C = rx*rx+ry*ry, d = (-B+Math.sqrt(B*B+A*C))/A;
       return {...p, x:rx+x-p.vx*d, y:ry+y-p.vy*d, age:d, t:t-d};
@@ -703,8 +784,8 @@ class Sim {
     if (o.type === 'orbit' && this.bodies.length) {                 // the fall does the circling; the engines just capture and hold station
       const b = this.bodies[o.target], q = this.bodyAt(b, this.t);
       const rx = g.x-q.x, ry = g.y-q.y, d = det.hypot(rx,ry)||1, r = Math.max(o.r||60, b.r+4);
-      const sg = rx*(g.vy-q.vy) - ry*(g.vx-q.vx) >= 0 ? 1 : -1;     // carry on round whichever way it already swung
-      const vo = Math.sqrt(b.gm/Math.max(d, b.r+2)), nx = rx/d, ny = ry/d;   // the speed this height wants
+      const sg = this.orbitDir;     // a fixed sense (counter-clockwise), so the world path never cusps into a figure-8
+      const vo = Math.sqrt(b.gm/Math.max(d, b.r+2)) * (this.orbitMul||1), nx = rx/d, ny = ry/d;   // the speed this height wants (scaled by the orbit-speed setting)
       // fall in towards the ring from any range, braking so it arrives at the ring (never overshooting into the body); gentle station-keeping once there
       const vin = Math.min(Math.min(g.speed, this.R.chase), Math.sqrt(2*ACC*.8*Math.max(0, d-r)));
       const vr = Math.max(-Math.max(vin, vo/2), Math.min(vo/2, (r-d)*.002)) - sg*b.gm/(d*d);   // ease to the ring, plus the turn the fall makes
@@ -1007,6 +1088,20 @@ const LEVEL = s => s < .2 ? 0 : s < .5 ? 1 : s < .8 ? 2 : 3, FRESH = () => ({ski
 let adm = 4, war = FRESH(), told = 0;
 try { const w = JSON.parse(localStorage.getItem('oldlight-war')); if (w && w.skill >= 0) war = w; } catch {}
 function keep() { try { localStorage.setItem('oldlight-war', JSON.stringify(war)); } catch {} }
+// player settings (persisted): orbit-speed dial, and two render toggles for weaker machines
+const SETTINGS0 = {orbitMul:1, textures:true, orbitLines:true};
+let settings = {...SETTINGS0};
+try { const s = JSON.parse(localStorage.getItem('oldlight-settings')); if (s) settings = {...SETTINGS0, ...s}; } catch {}
+function saveSettings() { try { localStorage.setItem('oldlight-settings', JSON.stringify(settings)); } catch {} }
+$('cog').onclick = () => {
+  $('orbspeed').value = settings.orbitMul; $('orbval').textContent = (+settings.orbitMul).toFixed(1)+'×';
+  $('settex').checked = settings.textures; $('setorb').checked = settings.orbitLines; $('settings').hidden = false;
+};
+$('orbspeed').oninput = e => { settings.orbitMul = +e.target.value; $('orbval').textContent = settings.orbitMul.toFixed(1)+'×'; if (sim) sim.orbitMul = settings.orbitMul; saveSettings(); };
+$('settex').onchange = e => { settings.textures = e.target.checked; saveSettings(); };
+$('setorb').onchange = e => { settings.orbitLines = e.target.checked; saveSettings(); };
+$('setclose').onclick = () => { $('settings').hidden = true; };
+$('settings').onclick = e => { if (e.target.id === 'settings') $('settings').hidden = true; };
 function advise() {
   $('advice').textContent = adm < 4 ? ADMIRALS[adm][2] : war.fought ? `Has fought you ${war.fought} time${war.fought > 1 ? 's' : ''} and is now ${ADMIRALS[LEVEL(war.skill)][0].toLowerCase()}. Improves with every pass and remembers which way you turn.`
     : 'Starts rigid, improves with every pass, and carries it all into the next battle.';
@@ -1031,6 +1126,8 @@ function begin(sc, rec) {
   const L = adm === 4; show = rec ? {...rec, k:0, cur:null} : null; const foe = rec ? rec.foe : L ? {skill:war.skill, habit:war.habit, seen:war.seen, learns:true} : {skill:ADMIRALS[adm][1]}, seed = rec ? rec.seed : Math.floor(Math.random()*2**32);
   const rs = rec ? rec.rules || 1 : sc === 'solo' ? 3 : ($('newton').getAttribute('aria-pressed') === 'true' ? 3 : 2);   // the sandbox is always the slow sea - gravity only exists there
   tape = {rules:rs, scenario:sc, seed, foe:{...foe}, orders:[]}; sim = new Sim(sc, seed, foe, rs); coastT = -1e9; coastP = null;
+  sim.orbitMul = rec ? (rec.orbitMul || 1) : settings.orbitMul; tape.orbitMul = sim.orbitMul;   // kept in the tape so a replay orbits exactly as recorded
+  BODN = sim.bodies.map(b => b.name === 'Sun' ? 'the Sun' : b.name);
   waves = []; pulses = []; seenlight = {}; mkey = {};
   $('speed').min = sim.rules > 2 ? .01 : .02; $('speed').max = sim.rules > 2 ? .15 : .40; told = sim.ai[1] ? LEVEL(sim.ai[1].skill) : 0; sel = []; draft = {}; plans = {}; planAt = -1e9; held = 0; rate = 0; pre = 60; alarm = {}; alarmTill = 0; over = null; frac = 0; feed = []; slowFor = 0; etaT = null; missiles = []; joinedInto = {};
   intents = sim.groups.map(() => ({order:{type:'course'}, pass:0, shape:'globe', speed:sim.R.v0, match:sim.rules > 1, wait:0, at:0}));
@@ -1131,10 +1228,11 @@ function paintPop() {
     row.innerHTML = pop.list.map(([x,l,t,ic]) => `<button data-v="${x}" title="${t}">${ic}<small>${l}</small></button>`).join('');
   }
   for (const b of row.children) b.setAttribute('aria-pressed', b.dataset.v === v);
+  if (pop.id === 'dist') { const cb = row.querySelector('[data-v="25"]'); if (cb) cb.disabled = (bodyT === 0); }   // the Sun has no close ring
 }
 function closePop() { if (!pop) return; pop.btn.setAttribute('aria-expanded', 'false'); pop = null; $('popup').hidden = true; }
 $('poprow').onclick = e => {
-  const b = e.target.closest('button'); if (!b || !pop) return;
+  const b = e.target.closest('button'); if (!b || !pop || b.disabled) return;
   const x = pop.list.find(y => String(y[0]) === b.dataset.v);
   if (x) pop.act(x[0]);
   closePop();
@@ -1174,7 +1272,7 @@ const IC = {
 };
 const common = k => !sel.length ? '' : draft[k] !== undefined ? draft[k] : sel.every(i => intents[i][k] === intents[sel[0]][k]) ? intents[sel[0]][k] : '';
 let bodyT = 1, distR = 60;   // what a fresh orbit/slingshot order aims at, until picked otherwise
-let tgtSync = () => {}, joinSync = () => {};   // rebuilt whenever the group list changes (a split adds formations)
+let tgtSync = () => {}, joinSync = () => {}, bodySync = () => {};   // rebuilt per battle: group list (split) and body list (which solar system)
 const curOrd = () => !sel.length ? null : draft.order || (sel.length === 1 ? intents[sel[0]].order : null);
 // the picked formations' manoeuvre, for the icon buttons: a draft order, or one every picked formation already holds
 const sharedOrd = test => { if (draft.order && test(draft.order)) return draft.order; const q = sel.map(i => intents[i].order); return q.length && q.every(o => o && test(o)) ? q[0] : null; };
@@ -1190,12 +1288,7 @@ const syncs = [
                 ['sling','Sling','Fall past the body and leave carrying its speed.',IC.sling]],
     () => { const o = sharedOrd(isGrav); return o ? o.type : ''; },
     v => { if (v === 'coast') edit({order:{type:'coast'}}); else edit({order:{type:v, target:bodyT, r:distR}}); }, [IC.kind,'Choose a manoeuvre.']),
-  pops('body', [[0,'Sun','The star at the middle of the system.',IC.sun],
-                [1,'Giant','The gas giant, with its three moons.',IC.giant],
-                [2,'Rock','The inner rock.',IC.rock],
-                [3,'Moon','The outer moon.',IC.moon]],
-    () => { const o = sharedOrd(o => o.type === 'orbit' || o.type === 'sling'); return o ? o.target : ''; },
-    v => { bodyT = +v; const o = sharedOrd(o => o.type === 'orbit' || o.type === 'sling'); if (o) edit({order:{...o, target:+v}}); }, [IC.body,'Choose which body to swing around.']),
+  () => bodySync(),
   pops('dist', [[25,'Close','Standoff ring: 25 ls from the body.',IC.close],
                 [60,'Near','A ring 60 ls out.',IC.near],
                 [120,'Far','A wide ring, 120 ls out.',IC.far]],
@@ -1227,6 +1320,15 @@ function mkOrders() {
   joinSync = buttons('join', [['','—'], ...sim.groups.filter(g => !g.side).map(g => [g.id, short(g)])], () => { if (!sel.length) return ''; const o = draft.order; if (o && o.type === 'join') return o.target;
     const q = sel.map(i => intents[i].order); return q.every(x => x && x.type === 'join' && x.target === q[0].target) ? q[0].target : ''; },
     v => { if (v === '') { delete draft.order; planAt = -1e9; ui(); } else edit({order:{type:'join', target:+v}}); });
+  const swatch = c => `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="${c}"/></svg>`;
+  bodySync = pops('body', sim.bodies.map((b,i) => [i, b.name,
+      b.p ? 'Orbit or slingshot '+b.name+', a moon of '+b.p.name : b.name === 'Sun' ? 'The star at the centre of the system.' : 'The planet '+b.name+'.',
+      swatch(BODY_COL[b.name] || '#8aa0b4')]),
+    () => { const o = sharedOrd(o => o.type === 'orbit' || o.type === 'sling'); return o ? o.target : ''; },
+    v => { bodyT = +v; if (bodyT === 0 && distR === 25) distR = 60;   // the Sun has no close ring
+      const o = sharedOrd(o => o.type === 'orbit' || o.type === 'sling');
+      if (o) edit({order:{...o, target:bodyT, r: bodyT === 0 && o.r === 25 ? 60 : o.r}}); },
+    [IC.body,'Choose which body to swing around.']);
 }
 $('foes').onclick = e => { const b = e.target.closest('button'); if (!b || show || !seen[+b.dataset.f].n) return;
   if (!sel.length) { choose([view.id]); replan(0); } edit({order:{type:'attack', target:+b.dataset.f}}); };
@@ -1259,7 +1361,7 @@ function brief() {
   const w = Math.max(...live.map(i => plans[i].wait)), b = Math.max(...live.map(i => plans[i].back)), m = live.length === 1 && plans[live[0]].meet;
   return `${who}: ${bits.length ? bits.join(', ') : 'choose a target, or click the map to set a course'}. `+(w < 1 ? 'Obeys at once.' : shared ? `All act together in about ${mmss(shared-view.t)}, once the last has the order.` : `Order arrives in about ${mmss(w)}, reply in ${mmss(b)}.`)+(m && o ? o.type === 'attack' ? ` Meets ${sim.groups[o.target].name} in about ${mmss(m)} at ${plans[live[0]].close.toFixed(2)}c combined, ${Math.round(sim.aim(plans[live[0]].close)*100)}% accuracy, if it holds course.` : ` Gets there in about ${mmss(m)}.` : '')+planSea(live[0], o);
 }
-const BODN = ['the Sun', 'the Giant', 'the rocky world', 'the Moon'];
+let BODN = ['the Sun'];   // display names for the order text, rebuilt from the real body list in begin()
 function planSea(i, o) {   // read the plan back through the sky: closest approach past a body, and the speed the fall ends at
   if (!o || !sim.bodies.length || !(o.type === 'coast' || o.type === 'orbit' || o.type === 'sling')) return '';
   const p = plans[i]; if (!p || !p.path || p.path.length < 3) return '';
@@ -1357,7 +1459,8 @@ function fit(k) {
   let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9; const c = closest(), pts = [];
   if (c && c.d < 14 && wait() < 20) { const mx = (c.p.x+c.q.x)/2, my = (c.p.y+c.q.y)/2; pts.push([mx-9,my-6],[mx+9,my+6]); }
   else for (const p of seen) if (p.n) { pts.push([p.x,p.y]); if (p.g.side) pts.push(sel.length ? [guess(p).x,guess(p).y] : [p.px,p.py]); else { const a = ahead(p.g.id); if (a) pts.push([a.x,a.y]); } }
-  if (sim.solo) for (const b of sim.bodies) { const o = sim.bodyAt(b, sim.t); pts.push([o.x,o.y]); }   // the sandbox frames the whole system, so the bodies stay in view
+  if (sim.solo) { const su = sim.bodyAt(sim.bodies[0], sim.t);   // the sandbox frames your fleet with the inner system; zoom out for the giants
+    for (const b of sim.bodies) { const o = sim.bodyAt(b, sim.t); if (Math.hypot(o.x-su.x, o.y-su.y) <= 650) pts.push([o.x,o.y]); } }
   for (const [x,y] of pts) { x0=Math.min(x0,x); x1=Math.max(x1,x); y0=Math.min(y0,y); y1=Math.max(y1,y); }
   if (!pts.length) return;
   const pad = 0;      // the ship list is in its own column now, not over the map
@@ -1394,15 +1497,82 @@ function tag(lines, x, y, col) { // two-line label, nudged clear of the others
   boxes.push([x,best,w]); label(lines[0], x, best, col); label(lines[1], x, best+15, col, 'center', 13);
 }
 function fleet(g, st, t, col, hollow) {
-  const k = Math.max(cam.s, 8.5), [ox,oy] = toScr(st.x,st.y), c = Math.cos(st.f), n = Math.sin(st.f);
+  // a ghost/forecast outline points the way it is travelling (its velocity); a solid ship keeps
+  // its facing, which may legitimately be a retro-burn (nose back to brake) or shields to the enemy
+  const dir = hollow && st.h != null ? st.h : st.f;
+  const k = Math.max(cam.s, 8.5), [ox,oy] = toScr(st.x,st.y), c = Math.cos(dir), n = Math.sin(dir);
   for (const s of g.ships) {
     const [f,r] = sim.offset(g,s,t), x = ox+(c*f-n*r)*k, y = oy+(n*f+c*r)*k;
     if (!hollow && s.dead > t && s.joined <= t) { s.sx = x; s.sy = y; }
     if (s.dead <= t || s.joined > t) continue;
     const z = (s.k === 'BB' ? 9 : s.k === 'CA' ? 6.5 : 4.5)*(cam.s > 14 ? 1.45 : 1);
     if (st.burn && !hollow) { const l = z*(1.5+Math.random()*.7); cx.strokeStyle = '#fff1c4'; cx.lineWidth = z*.42; cx.beginPath(); cx.moveTo(x-c*z*.6,y-n*z*.6); cx.lineTo(x-c*(z*.6+l),y-n*(z*.6+l)); cx.stroke(); }
-    tri(x, y, st.f, z, hollow?null:col, hollow?col:null);
+    tri(x, y, dir, z, hollow?null:col, hollow?col:null);
   }
+}
+// -------------------------------------------------------- the planets, moons and the Sun
+// Real equirectangular surface maps (assets/textures, planetpixelemporium via threex.planets)
+// are baked once into a lit, limb-darkened disc; small moons fall back to a flat colour.
+// Nothing here reads pixels back, so it is safe when the file is opened straight off disk.
+const TEX_FILE = {Sun:'sunmap.jpg', Mercury:'mercurymap.jpg', Venus:'venusmap.jpg', Earth:'earthmap1k.jpg',
+  Mars:'marsmap1k.jpg', Jupiter:'jupitermap.jpg', Saturn:'saturnmap.jpg', Uranus:'uranusmap.jpg',
+  Neptune:'neptunemap.jpg', Moon:'moonmap1k.jpg'};
+const BODY_COL = {Sun:'#ffd36a', Mercury:'#9a8b7e', Venus:'#d8b172', Earth:'#3f6fb0', Mars:'#c1613b',
+  Jupiter:'#caa277', Saturn:'#d8c38a', Uranus:'#9fd6db', Neptune:'#3f63c0', Moon:'#9a9a9a',
+  Phobos:'#7d7266', Deimos:'#8a7d6e', Io:'#d8c86a', Europa:'#cdbd9a', Ganymede:'#9a8d7c',
+  Callisto:'#6f6456', Titan:'#c9942f', Rhea:'#b9b9bd', Iapetus:'#8a7a63', Titania:'#9fb0b5',
+  Oberon:'#93a1a6', Triton:'#cdbfae'};
+const RINGS = {Saturn:{tilt:-0.42, flat:0.42, rIn:1.45, rOut:2.35, col:'#d9c597'},
+  Uranus:{tilt:1.35, flat:0.55, rIn:1.5, rOut:1.95, col:'#bfe6ea'}};
+const DISC = {};
+function bakeDisc(img, size=256) {   // equirectangular map -> round, limb-darkened disc, once per body
+  const c = document.createElement('canvas'); c.width = c.height = size; const x = c.getContext('2d'), R = size/2;
+  x.save(); x.beginPath(); x.arc(R,R,R,0,7); x.clip();
+  const sw = img.width*0.62, sx = (img.width-sw)/2;   // the central hemisphere of the map: least polar distortion
+  x.drawImage(img, sx, 0, sw, img.height, 0, 0, size, size);
+  const g = x.createRadialGradient(R,R,R*0.25, R,R,R);
+  g.addColorStop(0,'rgba(0,0,0,0)'); g.addColorStop(.72,'rgba(0,0,0,0)'); g.addColorStop(1,'rgba(0,0,0,.55)');
+  x.fillStyle = g; x.fillRect(0,0,size,size); x.restore();
+  return c;
+}
+for (const [name, file] of Object.entries(TEX_FILE)) {
+  const img = new Image(); img.onload = () => { try { DISC[name] = bakeDisc(img); } catch {} }; img.src = 'assets/textures/' + file;
+}
+function ringHalf(sx, sy, r, ring, back) {   // one half of a ring; back half behind the globe, front half over it
+  cx.save(); cx.translate(sx, sy); cx.rotate(ring.tilt); cx.scale(1, ring.flat);
+  const rad = (ring.rIn+ring.rOut)/2*r, w = Math.max(1, (ring.rOut-ring.rIn)*r);
+  cx.beginPath(); back ? cx.arc(0,0,rad, Math.PI, 2*Math.PI) : cx.arc(0,0,rad, 0, Math.PI);
+  cx.strokeStyle = ring.col; cx.lineWidth = w; cx.globalAlpha = .5; cx.stroke(); cx.globalAlpha = 1; cx.restore();
+}
+function paintBody(b, sx, sy, r) {
+  const so = sim.bodyAt(sim.bodies[0], sim.t), ss = toScr(so.x, so.y);   // light comes from the Sun
+  let dx = ss[0]-sx, dy = ss[1]-sy; const dl = Math.hypot(dx,dy)||1; dx/=dl; dy/=dl;
+  const disc = settings.textures && DISC[b.name], ring = RINGS[b.name];
+  if (!b.p) {                                   // the Sun: bright disc with a soft corona, no terminator
+    const halo = cx.createRadialGradient(sx,sy,r*0.6, sx,sy,r*2.6);
+    halo.addColorStop(0,'rgba(255,226,150,.5)'); halo.addColorStop(.5,'rgba(255,170,70,.16)'); halo.addColorStop(1,'rgba(255,150,40,0)');
+    cx.fillStyle = halo; cx.beginPath(); cx.arc(sx,sy,r*2.6,0,7); cx.fill();
+    cx.save(); cx.beginPath(); cx.arc(sx,sy,r,0,7); cx.clip();
+    if (disc) cx.drawImage(disc, sx-r, sy-r, 2*r, 2*r); else { cx.fillStyle = '#ffd36a'; cx.fillRect(sx-r,sy-r,2*r,2*r); }
+    cx.restore();
+    cx.strokeStyle = 'rgba(255,220,150,.8)'; cx.lineWidth = 1; cx.beginPath(); cx.arc(sx,sy,r,0,7); cx.stroke();
+    return;
+  }
+  if (ring) ringHalf(sx, sy, r, ring, true);
+  cx.save(); cx.beginPath(); cx.arc(sx,sy,r,0,7); cx.clip();
+  if (disc) cx.drawImage(disc, sx-r, sy-r, 2*r, 2*r);
+  else { cx.fillStyle = BODY_COL[b.name] || '#5b6c7a'; cx.fillRect(sx-r,sy-r,2*r,2*r);
+    const lg = cx.createRadialGradient(sx,sy,r*0.2, sx,sy,r);
+    lg.addColorStop(0,'rgba(0,0,0,0)'); lg.addColorStop(.7,'rgba(0,0,0,0)'); lg.addColorStop(1,'rgba(0,0,0,.5)');
+    cx.fillStyle = lg; cx.fillRect(sx-r,sy-r,2*r,2*r); }
+  if (r > 3) {                                  // the night side, away from the Sun
+    const sub = [sx+dx*r, sy+dy*r], tg = cx.createRadialGradient(sub[0],sub[1],r*0.15, sub[0],sub[1],r*2.1);
+    tg.addColorStop(0,'rgba(0,0,0,0)'); tg.addColorStop(.5,'rgba(0,0,0,0)'); tg.addColorStop(1,'rgba(4,8,14,.82)');
+    cx.fillStyle = tg; cx.fillRect(sx-r,sy-r,2*r,2*r);
+  }
+  cx.restore();
+  cx.strokeStyle = 'rgba(120,150,175,.4)'; cx.lineWidth = 1; cx.beginPath(); cx.arc(sx,sy,r,0,7); cx.stroke();
+  if (ring) ringHalf(sx, sy, r, ring, false);
 }
 function draw(rt) {
   cx.setTransform(dpr,0,0,dpr,0,0); cx.fillStyle = '#060a10'; cx.fillRect(0,0,W,H);
@@ -1417,15 +1587,12 @@ function draw(rt) {
   }
   // the heavenly bodies and their orbit lines (true positions - the sky is the same for everyone)
   for (const b of sim.bodies) {
-    if (b.orb*cam.s > 6) { const q = sim.bodyAt(b.p, sim.t), pc = toScr(q.x, q.y);
+    if (settings.orbitLines && b.orb*cam.s > 6) { const q = sim.bodyAt(b.p, sim.t), pc = toScr(q.x, q.y);
       cx.beginPath(); cx.arc(pc[0], pc[1], b.orb*cam.s, 0, 7); cx.setLineDash([3,7]);
       cx.strokeStyle = '#14283a'; cx.lineWidth = 1; cx.stroke(); cx.setLineDash([]); }
     const o = sim.bodyAt(b, sim.t), s0 = toScr(o.x, o.y), r = Math.max(2, b.r*cam.s);
-    cx.beginPath(); cx.arc(s0[0], s0[1], r, 0, 7);
-    if (!b.p) { cx.fillStyle = 'rgba(255,233,168,.13)'; cx.fill(); cx.strokeStyle = '#ffe9a8aa'; cx.beginPath(); cx.arc(s0[0], s0[1], r*1.6, 0, 7); }
-    else { cx.fillStyle = '#0e1c28'; cx.fill(); cx.strokeStyle = '#54748c'; cx.beginPath(); cx.arc(s0[0], s0[1], r, 0, 7); }
-    cx.lineWidth = 1; cx.stroke();
-    if (r > 4) label(b.name, s0[0], s0[1]-r-7, '#44607a', 'center', 13);
+    paintBody(b, s0[0], s0[1], r);
+    if (r > 4) label(b.name, s0[0], s0[1]-r-7-(RINGS[b.name]?r*0.4:0), '#6f8aa0', 'center', 13);
   }
   // where each enemy could be by now, or by the time the drafted order arrives
   const extra = wait(), planning = sel.length > 0;
@@ -1443,7 +1610,7 @@ function draw(rt) {
     cx.strokeStyle = p.g.side ? '#ff6a4d55' : '#7fd7ff44'; cx.lineWidth = 1; cx.stroke(); }
   // intentions
   cx.setLineDash([5,6]);
-  for (const i of myIds()) { const o = intents[i].order, p = seen[i]; if (!p.n || planning) continue; let q = null;
+  for (const i of myIds()) { const p = seen[i]; if (!p.n || planning || !intents[i]) continue; const o = intents[i].order; let q = null;   // a just-split formation is in sim.groups at once but has no intent until its light reaches us; read visibility before its order
     if ((o.type === 'attack' || o.type === 'join') && seen[o.target].n) q = [seen[o.target].x, seen[o.target].y];
     if (o.type === 'point' && Math.hypot(o.x-p.x,o.y-p.y) > 30) q = [o.x,o.y];
     if (o.type === 'sling' && sim.bodies[o.target]) { const b = sim.bodyAt(sim.bodies[o.target], view.t); q = [b.x,b.y]; }
