@@ -105,6 +105,22 @@ framework-agnostic canvas engine.
 new rule set (Step 5); campaign learning admiral (Step 6); win/lose +
 route replay (Step 7); 50-run auto-balance (Step 8).
 
+## Phase 2 — star-map view (done, 2026-12-24)
+
+A full-screen overlay (`#starmap`) with its own canvas, in a **separate
+script block** that reads `window.LF_MAP` (loaded via `<script
+src="data/map.js">`) and exposes `window.StarMap` (`show/hide/draw/
+setRoute/select`). The battle block is untouched. Systems at hex positions
+(even columns half a row lower), lanes thin (long jumps dashed), cyan home
+/ orange-red enemy / grey neutral, icons for A/B starport, naval base, gas
+giant, belt (shown when zoomed in). Drag to pan, wheel to zoom about the
+cursor, tap a system for a details panel with jumps-to-Regina (BFS over the
+lanes). Chronor and Regina are ringed and labelled. Entry: the **Star map**
+button on the title card; Close or Esc returns. `setRoute(ids)` draws the
+travelled route (wired in Phase 3). Verified in the browser: fits the whole
+sector, Chronor reads "14 jumps to Regina", no console errors, battle still
+boots behind the overlay.
+
 ## Phase 1 — map pipeline (done, 2026-12-24)
 
 `build-map.js` reads `data/spinward-{A,B,C,E,F,G}.tab` and writes

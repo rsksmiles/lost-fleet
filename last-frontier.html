@@ -2,6 +2,15 @@
 <!--
 Old light — change history (newest first). Current version: 14.
 
+Star map, 2026-12-24: campaign Phase 2. A full-screen Spinward Marches star map, in its
+  own script block and overlay, reading window.LF_MAP from data/map.js (built by
+  build-map.js from real Traveller data; see docs/specs/campaign-plan.md). Systems at
+  their hex positions, lanes thin (long jumps dashed), cyan home / orange-red enemy /
+  grey neutral, icons for A/B starport, naval base, gas giant and belt. Pan (drag), zoom
+  (wheel), tap a system for its details and jumps-to-Regina. Chronor (enemy home) and
+  Regina (home) ringed. Opened by the Star map button on the title card; Close/Esc return.
+  Separate from the battle block, which is untouched; window.StarMap drives it.
+
 Solar system + settings, 2026-12-24: rule set 3 now holds the whole solar system.
   - mkBodies() builds the Sun, the eight planets and their major moons (22 bodies) on
     circular orbits - distances and radii compressed to a playable layout, the ordering
@@ -347,6 +356,8 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor
     <p id="advice"></p>
     <div class="row start"><button id="newton" aria-pressed="true" title="Rule set 3: the slow sea - 0.10c cruise, less fuel, longer battles. Off means rule set 2, as before.">Slow sea</button><button class="go" data-sc="even">Even fight</button><button class="go" data-sc="hard">Outnumbered</button><button class="go" data-sc="solo" title="No enemy: just your three formations and the solar system, for trying orbits and slingshots. Always the slow sea.">Empty sea</button><button id="forget" hidden>Reset the learner</button></div>
     <div class="row"><button id="review" hidden>Look at the map</button></div>
+    <p id="camplabel">Campaign</p>
+    <div class="row"><button id="tomap" class="go" title="Open the Spinward Marches star map">Star map</button></div>
     <p id="replabel">Watch a replay</p>
     <div class="row" id="replays"><button data-rep="claude">Claude's battle (earlier rules)</button><button data-rep="last" id="mine" hidden>Your last battle</button></div>
   </div></div>
@@ -1803,6 +1814,164 @@ $('newton').onclick = () => $('newton').setAttribute('aria-pressed', $('newton')
 new ResizeObserver(([e]) => document.body.style.setProperty('--hh', e.target.offsetHeight+'px')).observe($('hdr'));
 for (const [b,cls] of [['pl','openL'],['pr','openR']]) $(b).onclick = () => $(b).setAttribute('aria-pressed', document.body.classList.toggle(cls));
 window.game = {get sim(){return sim}, get seen(){return seen}, get myIds(){return myIds}, setRate};
+}
+</script>
+
+<!-- ===================== STAR MAP (campaign view) ===================== -->
+<style>
+#starmap{position:fixed;inset:0;z-index:60;background:var(--bg);display:none;color:var(--ink);font-family:Saira,system-ui,sans-serif}
+#starmap.on{display:block}
+#skymap{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#skymap.drag{cursor:grabbing}
+#sm-top{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;gap:12px;padding:10px 14px;pointer-events:none}
+#sm-top h2{margin:0;font-size:15px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--own);text-shadow:0 0 12px rgba(127,215,255,.4)}
+#sm-top .sub{color:var(--dim);font-size:12px}
+#sm-top .sp{flex:1}
+#starmap button{pointer-events:auto;background:var(--panel);border:1px solid var(--line);color:var(--ink);font:inherit;font-size:13px;padding:6px 12px;border-radius:2px;cursor:pointer}
+#starmap button:hover{border-color:var(--own);color:var(--own)}
+#sm-info{position:absolute;top:50px;right:14px;width:230px;background:var(--panel);border:1px solid var(--line);border-radius:3px;padding:12px 14px;font-size:13px;line-height:1.5}
+#sm-info h3{margin:0;font-size:16px;color:var(--own)}
+#sm-info.enemy h3{color:var(--foe)}
+#sm-info.neutral h3{color:var(--ink)}
+#sm-info .id{color:var(--dim);font-size:11px;margin-bottom:6px}
+#sm-info dl{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin:0}
+#sm-info dt{color:var(--dim)}
+#sm-info dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+#sm-info .goal{margin-top:9px;padding-top:8px;border-top:1px solid var(--line);color:var(--sig)}
+#sm-legend{position:absolute;left:14px;bottom:62px;font-size:12px;color:var(--dim);line-height:1.7;pointer-events:none}
+#sm-legend b{color:var(--ink);font-weight:600}
+#sm-note{position:absolute;left:14px;bottom:12px;right:14px;font-size:10.5px;color:#55707f;pointer-events:none}
+</style>
+<div id="starmap" aria-hidden="true">
+  <canvas id="skymap"></canvas>
+  <div id="sm-top">
+    <h2>Spinward Marches</h2><span class="sub" id="sm-sub"></span><span class="sp"></span>
+    <button id="sm-fit">Fit</button><button id="sm-close">Close</button>
+  </div>
+  <div id="sm-info" hidden></div>
+  <div id="sm-legend"></div>
+  <div id="sm-note">The Traveller game in all forms is owned by Mongoose Publishing. Traveller is a registered trademark of Mongoose Publishing. Map data from travellermap.com. Unofficial, non-commercial.</div>
+</div>
+<script src="data/map.js"></script>
+<script>
+{ // ---- star map view; reads window.LF_MAP, independent of the battle block ----
+const $ = id => document.getElementById(id);
+const MAP = window.LF_MAP;
+const wrap = $('starmap'), cvs = $('skymap'), ctx = cvs.getContext('2d');
+const cs = getComputedStyle(document.documentElement), cvar = (n, d) => (cs.getPropertyValue(n).trim() || d);
+const C = { own: cvar('--own', '#7fd7ff'), foe: cvar('--foe', '#ff6a4d'), dim: cvar('--dim', '#7d95a8'),
+            ink: cvar('--ink', '#cfe3ee'), line: cvar('--line', '#1d3648'), sig: cvar('--sig', '#ffe9a8'), bg: cvar('--bg', '#060a10') };
+const sideCol = s => s === 'home' ? C.own : s === 'enemy' ? C.foe : C.dim;
+
+const COLW = 44, ROWH = 38;
+const systems = MAP ? MAP.systems : [];
+const byId = new Map(systems.map(s => [s.id, s]));
+const wx = s => s.col * COLW;
+const wy = s => s.row * ROWH + (s.col % 2 === 0 ? ROWH / 2 : 0);
+
+// adjacency + jumps-to-home, by breadth-first search over the lanes
+const adj = new Map(systems.map(s => [s.id, []]));
+if (MAP) for (const L of MAP.lanes) if (adj.has(L.a) && adj.has(L.b)) { adj.get(L.a).push(L.b); adj.get(L.b).push(L.a); }
+function jumpsFrom(goal) {
+  const d = new Map([[goal, 0]]), q = [goal];
+  while (q.length) { const v = q.shift(); for (const w of adj.get(v) || []) if (!d.has(w)) { d.set(w, d.get(v) + 1); q.push(w); } }
+  return d;
+}
+const toHome = MAP ? jumpsFrom(MAP.anchors.home) : new Map();
+
+let cam = { x: 0, y: 0, s: 1 }, sel = null, W = 0, Hh = 0, dpr = 1, fitted = false, route = [];
+const SX = X => (X - cam.x) * cam.s + W / 2, SY = Y => (Y - cam.y) * cam.s + Hh / 2;
+
+function resize() { const b = wrap.getBoundingClientRect(); W = b.width; Hh = b.height; dpr = Math.min(2, devicePixelRatio || 1); cvs.width = W * dpr; cvs.height = Hh * dpr; }
+function fit() {
+  if (!systems.length) return;
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (const s of systems) { const X = wx(s), Y = wy(s); x0 = Math.min(x0, X); y0 = Math.min(y0, Y); x1 = Math.max(x1, X); y1 = Math.max(y1, Y); }
+  cam.s = Math.min(W / (x1 - x0 + COLW * 2), Hh / (y1 - y0 + ROWH * 2)) * 0.96;
+  cam.x = (x0 + x1) / 2; cam.y = (y0 + y1) / 2; fitted = true;
+}
+function draw() {
+  if (!MAP) { ctx.clearRect(0, 0, cvs.width, cvs.height); ctx.fillStyle = C.ink; ctx.font = '16px Saira,sans-serif'; ctx.textAlign = 'center'; ctx.fillText('Star-map data not loaded (data/map.js).', cvs.width / 2, cvs.height / 2); return; }
+  ctx.save(); ctx.scale(dpr, dpr); ctx.clearRect(0, 0, W, Hh); ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, Hh);
+  // lanes
+  ctx.lineWidth = 1;
+  for (const L of MAP.lanes) {
+    const a = byId.get(L.a), b = byId.get(L.b); if (!a || !b) continue;
+    ctx.strokeStyle = L.long ? 'rgba(127,215,255,.22)' : 'rgba(120,150,170,.26)';
+    ctx.setLineDash(L.long ? [5, 5] : []);
+    ctx.beginPath(); ctx.moveTo(SX(wx(a)), SY(wy(a))); ctx.lineTo(SX(wx(b)), SY(wy(b))); ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  // route travelled (Phase 3+)
+  if (route.length > 1) {
+    ctx.strokeStyle = C.sig; ctx.lineWidth = 2; ctx.beginPath();
+    route.forEach((id, i) => { const s = byId.get(id); if (!s) return; const X = SX(wx(s)), Y = SY(wy(s)); i ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y); });
+    ctx.stroke();
+  }
+  const icons = cam.s > 0.85, names = cam.s > 0.7;
+  for (const s of systems) {
+    const X = SX(wx(s)), Y = SY(wy(s)), col = sideCol(s.side), r = s.important ? 3.2 : 2.1;
+    ctx.beginPath(); ctx.fillStyle = col; ctx.arc(X, Y, r, 0, 7); ctx.fill();
+    if (s.important) { ctx.beginPath(); ctx.strokeStyle = col; ctx.globalAlpha = .45; ctx.arc(X, Y, r + 3, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; }
+    if (icons) drawIcons(s, X, Y);
+    if (names && (s.important || cam.s > 1.35)) { ctx.fillStyle = C.ink; ctx.globalAlpha = .72; ctx.font = '9px Saira,sans-serif'; ctx.textAlign = 'center'; ctx.fillText(s.name, X, Y + r + 11); ctx.globalAlpha = 1; }
+  }
+  for (const [key, color, lab] of [['enemy', C.foe, 'enemy home'], ['home', C.own, 'home']]) {
+    const s = byId.get(MAP.anchors[key]); if (!s) continue; const X = SX(wx(s)), Y = SY(wy(s));
+    ctx.beginPath(); ctx.strokeStyle = color; ctx.lineWidth = 1.5; ctx.arc(X, Y, 8, 0, 7); ctx.stroke();
+    ctx.fillStyle = color; ctx.font = '10px Saira,sans-serif'; ctx.textAlign = 'center'; ctx.fillText(s.name + ' \u00b7 ' + lab, X, Y - 12);
+  }
+  if (sel) { const s = byId.get(sel); if (s) { const X = SX(wx(s)), Y = SY(wy(s)); ctx.beginPath(); ctx.strokeStyle = C.sig; ctx.lineWidth = 1.5; ctx.arc(X, Y, 10, 0, 7); ctx.stroke(); } }
+  ctx.restore();
+}
+function drawIcons(s, X, Y) {
+  ctx.lineWidth = 1; let ox = 5;
+  if (s.starport === 'A' || s.starport === 'B') { ctx.fillStyle = C.ink; ctx.globalAlpha = .85; ctx.font = '8px Saira,sans-serif'; ctx.textAlign = 'left'; ctx.fillText(s.starport, X + ox, Y - 2); ctx.globalAlpha = 1; ox += 6; }
+  if (s.navalBase) { ctx.strokeStyle = C.ink; ctx.globalAlpha = .7; ctx.beginPath(); ctx.moveTo(X + ox, Y + 2); ctx.lineTo(X + ox + 3, Y - 3); ctx.lineTo(X + ox + 6, Y + 2); ctx.closePath(); ctx.stroke(); ctx.globalAlpha = 1; ox += 8; }
+  if (s.gasGiants > 0) { ctx.strokeStyle = C.dim; ctx.globalAlpha = .8; ctx.beginPath(); ctx.arc(X + ox + 2, Y - 6, 2.1, 0, 7); ctx.stroke(); ctx.beginPath(); ctx.ellipse(X + ox + 2, Y - 6, 3.6, 1.2, 0, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; }
+  if (s.belts > 0) { ctx.fillStyle = C.dim; ctx.globalAlpha = .8; for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(X - 6 - i * 2.4, Y - 5, .8, 0, 7); ctx.fill(); } ctx.globalAlpha = 1; }
+}
+function pick(mx, my) {
+  let best = null, bd = 16 * 16;
+  for (const s of systems) { const dx = SX(wx(s)) - mx, dy = SY(wy(s)) - my, d = dx * dx + dy * dy; if (d < bd) { bd = d; best = s; } }
+  return best;
+}
+function showInfo(s) {
+  sel = s ? s.id : null; const box = $('sm-info');
+  if (!s) { box.hidden = true; draw(); return; }
+  const jg = toHome.has(s.id) ? toHome.get(s.id) : null;
+  box.hidden = false; box.className = s.side;
+  box.innerHTML = `<h3>${s.name}</h3><div class="id">${s.id} \u00b7 ${s.side}${s.important ? ' \u00b7 key system' : ''}</div>`
+    + `<dl><dt>Starport</dt><dd>${s.starport}</dd><dt>Population</dt><dd>${s.population}</dd>`
+    + `<dt>Gas giants</dt><dd>${s.gasGiants}</dd><dt>Belts</dt><dd>${s.belts}</dd>`
+    + `<dt>Naval base</dt><dd>${s.navalBase ? 'yes' : 'no'}</dd></dl>`
+    + (jg != null ? `<div class="goal">${jg === 0 ? 'This is ' + byId.get(MAP.anchors.home).name : jg + ' jump' + (jg > 1 ? 's' : '') + ' to ' + byId.get(MAP.anchors.home).name}</div>` : '');
+  draw();
+}
+// ---- interaction ----
+let drag = null;
+cvs.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, moved: 0 }; cvs.setPointerCapture(e.pointerId); cvs.classList.add('drag'); });
+cvs.addEventListener('pointermove', e => { if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; drag.moved += Math.abs(dx) + Math.abs(dy); cam.x -= dx / cam.s; cam.y -= dy / cam.s; draw(); });
+cvs.addEventListener('pointerup', e => { cvs.classList.remove('drag'); const moved = drag && drag.moved > 4; drag = null; if (!moved) { const b = cvs.getBoundingClientRect(); showInfo(pick(e.clientX - b.left, e.clientY - b.top)); } });
+cvs.addEventListener('pointercancel', () => { drag = null; cvs.classList.remove('drag'); });
+cvs.addEventListener('wheel', e => {
+  e.preventDefault(); const b = cvs.getBoundingClientRect(), mx = e.clientX - b.left, my = e.clientY - b.top;
+  const wxp = (mx - W / 2) / cam.s + cam.x, wyp = (my - Hh / 2) / cam.s + cam.y;
+  cam.s = Math.max(0.2, Math.min(5, cam.s * Math.exp(-e.deltaY * 0.0012)));
+  cam.x = wxp - (mx - W / 2) / cam.s; cam.y = wyp - (my - Hh / 2) / cam.s; draw();
+}, { passive: false });
+// ---- show / hide ----
+function sub() { if (!MAP) return; const n = s => systems.filter(x => x.side === s).length; $('sm-sub').textContent = `${systems.length} systems \u00b7 ${n('home')} home \u00b7 ${n('enemy')} enemy \u00b7 ${n('neutral')} neutral`; }
+function show() { wrap.classList.add('on'); wrap.setAttribute('aria-hidden', 'false'); resize(); if (!fitted) fit(); sub(); draw(); }
+function hide() { wrap.classList.remove('on'); wrap.setAttribute('aria-hidden', 'true'); }
+$('sm-close').onclick = hide;
+$('sm-fit').onclick = () => { fit(); draw(); };
+const tomap = $('tomap'); if (tomap) tomap.onclick = show;
+window.addEventListener('keydown', e => { if (wrap.classList.contains('on') && e.key === 'Escape') { if (sel) showInfo(null); else hide(); } });
+addEventListener('resize', () => { if (wrap.classList.contains('on')) { resize(); draw(); } });
+$('sm-legend').innerHTML = '<b>Sides</b> &nbsp;<span style="color:' + C.own + '">\u25cf home</span> &nbsp;<span style="color:' + C.foe + '">\u25cf enemy</span> &nbsp;<span style="color:' + C.dim + '">\u25cf neutral</span><br><b>Icons</b> &nbsp;A/B starport &nbsp;\u25b3 naval base &nbsp;gas giant &nbsp;\u22ef belt &nbsp;&nbsp;<b>Lanes</b> solid = jump, dashed = long jump';
+
+window.StarMap = { show, hide, draw, setRoute: ids => { route = ids || []; draw(); }, select: id => showInfo(byId.get(id)), MAP, toHome };
 }
 </script>
 </body>
