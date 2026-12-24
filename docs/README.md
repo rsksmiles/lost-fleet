@@ -13,7 +13,8 @@ So: finished work is logged in `progress.md`, **not** re-described in a plan;
 finished.
 
 `design/` currently holds the feature briefs (`campaign.md`, `star-map.md`,
-`solar-systems.md`) and the campaign roadmap (`campaign-plan.md`).
+`solar-systems.md`), the campaign roadmap (`campaign-plan.md`) and feature
+design notes (`rendezvous-orders.md`).
 
 Pre-campaign game history (v1–v14) lives in the change-history comment at the
-top of [`../last-frontier.html`](../last-frontier.html).
+top of [`../the-lost-fleet.html`](../the-lost-fleet.html).

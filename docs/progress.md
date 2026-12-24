@@ -7,7 +7,7 @@ This log opens with the **campaign + star-map initiative** (the work planned in
 [`design/campaign-plan.md`](design/campaign-plan.md)). The pre-campaign game —
 the battle simulator, rule sets 1–3, the slow sea and the textured solar
 system, up to v14 — is recorded in the change-history comment at the top of
-[`../last-frontier.html`](../last-frontier.html) and specified in
+[`../the-lost-fleet.html`](../the-lost-fleet.html) and specified in
 [`spec.md`](spec.md); it is not back-filled here.
 
 ## Table of Contents
@@ -63,7 +63,7 @@ Commit `ef16165`.
 
 ### What was built
 
-**Game (`last-frontier.html`):**
+**Game (`the-lost-fleet.html`):**
 - A full-screen overlay `#starmap` with its own `<canvas>`, in a **separate script block** reading `window.LF_MAP`, exposing `window.StarMap` (`show`/`hide`/`draw`/`setRoute`/`select`). The battle block is untouched.
 - Systems drawn at their hex positions (even columns half a row lower), lanes thin (long jumps dashed), cyan home / orange-red enemy / grey neutral, icons for A/B starport, naval base, gas giant and belt (shown when zoomed in).
 - Drag to pan, wheel to zoom about the cursor, tap a system for a details panel with jumps-to-goal (BFS over the lanes). Chronor and Regina ringed and labelled. Traveller attribution notice.
@@ -80,7 +80,7 @@ Commit `ef16165`.
 
 ### How to test
 
-Open `last-frontier.html`, click **Star map**. Pan/zoom/tap a system; confirm Chronor reads "14 jumps to Regina", lanes and icons render, Close/Esc returns, and the battle still boots behind the overlay with no console errors.
+Open `the-lost-fleet.html`, click **Star map**. Pan/zoom/tap a system; confirm Chronor reads "14 jumps to Regina", lanes and icons render, Close/Esc returns, and the battle still boots behind the overlay with no console errors.
 
 ---
 
@@ -90,7 +90,7 @@ Commit `b6e98ce`.
 
 ### What was built
 
-**Game (`last-frontier.html`):**
+**Game (`the-lost-fleet.html`):**
 - `window.Campaign` (in the star-map block): a seeded `mulberry32` RNG picks a far-apart pair either side — an **enemy** home to start from and a **home** world (naval base or A/B starport) to reach, **8–12 jumps** apart; falls back to the Chronor→Regina anchors (14).
 - State: `day`, `supplies` (6, max 8), `pos`, `startId`, `goal`, `visited` (the travelled route), `fleet` (26 ships: 4 BB / 9 CA / 13 DD, each with hull, missiles, fuel).
 - Saved to `localStorage['oldlight-campaign']` after every action; **Export** downloads JSON, **Import** reads it back.
@@ -107,7 +107,7 @@ Commit `b6e98ce`.
 
 ### How to test
 
-Open `last-frontier.html` → **Star map** → **New campaign**. Seed 12345 gives Terra Nova (enemy) → Pixie (home), 12 jumps, repeatable. Confirm a different seed gives a different pair, Export/Import and Resume round-trip, and the console is clean.
+Open `the-lost-fleet.html` → **Star map** → **New campaign**. Seed 12345 gives Terra Nova (enemy) → Pixie (home), 12 jumps, repeatable. Confirm a different seed gives a different pair, Export/Import and Resume round-trip, and the console is clean.
 
 ---
 
@@ -117,7 +117,7 @@ Commit `e265907`.
 
 ### What was built
 
-**Game (`last-frontier.html`):** an interface-only campaign layer in the battle block (the `Sim` class is untouched).
+**Game (`the-lost-fleet.html`):** an interface-only campaign layer in the battle block (the `Sim` class is untouched).
 - `window.game.beginSystem(opts)` starts the slow-sea solo sandbox as the **in-system view** and places **one jump point per neighbouring system** around the Sun at the real bearing to that neighbour (`Math.atan2(wy(nb)-wy(here), wx(nb)-wx(here))`, the hex direction on the map), at ~640 ls (the open Mars–Jupiter annulus) with a ±70 ls stagger. Each gate is a labelled diamond with a 15-ls dashed arrival ring.
 - The fleet arrives at its **entry gate** facing inward (or below the Sun in the start system); `fit()` keeps every gate framed.
 - A **sysbar** overlays the view; `nearestJump()` arms **"Jump → \<name>"** when the flagship is within 15 ls of a gate. "Star map" returns with the campaign intact.
@@ -146,7 +146,7 @@ Commit `23d3554`.
 
 ### What was built
 
-**Game (`last-frontier.html`):**
+**Game (`the-lost-fleet.html`):**
 - `jumpTo(dest)` (star-map block) advances the campaign along a lane. The armed **"Jump → \<name>"** button calls `campaignSys.onJump(gate.id)` → `jumpTo`.
 - Day cost from each lane's own metadata (`laneOf`/`jumpCost`): **1 hex = 4 days, 2 hex = 7, long = 10**. Each jump **spends one supply**; with none left it jumps anyway and every ship takes a hull hit.
 - Sets `camp.entryLane = from` so you **arrive at the gate pointing back the way you came**, pushes `dest` onto `visited`, advances the day, saves, and calls `setCampaign` to keep the map in step.
@@ -174,7 +174,7 @@ Commit `fed5c01`.
 
 ### What was built
 
-**Game (`last-frontier.html`):**
+**Game (`the-lost-fleet.html`):**
 - `shapeSystem(gasGiants, mainWorldIdx)` tailors the sandbox to each system right after `begin('solo')`: keep the Sun, one terrestrial **main world** (`['Mercury','Venus','Earth','Mars'][hash32(id) % 4]` — a stable per-id pick, so a system looks the same every visit and different systems differ) and the first **N gas giants** (`Jupiter`/`Saturn`/`Uranus`/`Neptune`) with their moons; prune the rest, then an orphan-moon sweep, and rebuild `BODN`.
 - **Activities** render as sysbar buttons for what the system offers (`activitiesFor` / `applyActivity`), with a live **Day / Supplies / Hull** readout (`campReadout`):
 

@@ -22,11 +22,11 @@ The three capabilities:
 
 ## What the engine gives us today (and the gaps)
 
-Verified against the current `last-frontier.html`:
+Verified against the current `the-lost-fleet.html`:
 
 - **`point {x,y}` is a fly-*through* waypoint.** Within 35 ls it reverts to a
   `course` order at the current heading and keeps its speed
-  (`last-frontier.html`, the `o.type === 'point'` branch). **There is no stop.**
+  (`the-lost-fleet.html`, the `o.type === 'point'` branch). **There is no stop.**
 - **`orbit` station-keeps, but only around a body** — it brakes onto a ring and
   holds; nothing station-keeps at a *free* point.
 - **`join` already has a real intercept solver** — soonest rendezvous flown at

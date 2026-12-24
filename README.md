@@ -23,7 +23,7 @@ timing orders that won't arrive for minutes.
 
 ## Running it
 
-Open [`last-frontier.html`](last-frontier.html) in any modern browser — double-click it, or
+Open [`the-lost-fleet.html`](the-lost-fleet.html) in any modern browser — double-click it, or
 drag it onto a browser window. That's the whole game. (Planet textures load from
 `assets/` when present and fall back to flat colour if the file isn't there, so
 it works fully offline.)
@@ -52,7 +52,7 @@ it works fully offline.)
 
 | Path | What it is |
 |---|---|
-| [`last-frontier.html`](last-frontier.html) | The whole game. Three `<script>` blocks: a DOM-free `Sim` engine (also runnable in Node for tests), the battle/in-system interface, and the star-map/campaign module. |
+| [`the-lost-fleet.html`](the-lost-fleet.html) | The whole game. Three `<script>` blocks: a DOM-free `Sim` engine (also runnable in Node for tests), the battle/in-system interface, and the star-map/campaign module. |
 | [`build-map.js`](build-map.js) | Node script that turns the Traveller subsector exports in `data/` into `data/map.json` and `data/map.js`. |
 | `data/` | Star-map source: the `spinward-*.tab` exports and the generated `map.json` / `map.js`. |
 | `assets/` | Planet surface textures for the slow-sea solar system. |
