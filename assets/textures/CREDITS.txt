@@ -20,4 +20,4 @@ Files:
 Smaller moons (Galilean moons, Titan, Phobos/Deimos, etc.) are drawn
 with procedural colour, not photographic textures.
 
-Downloaded 2026-12-24 for "Old light" (the-lost-fleet / the-lost-fleet.html).
+Downloaded 2026-12-24 for "The Lost Fleet" (the-lost-fleet.html).

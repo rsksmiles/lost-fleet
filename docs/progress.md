@@ -1,4 +1,4 @@
-# Old light — Progress Log
+# The Lost Fleet — Progress Log
 
 Append-only. One `##` section per delivered phase, newest at the bottom; never
 rewrite a past entry — correct it in a later one.

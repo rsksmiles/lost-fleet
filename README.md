@@ -1,11 +1,11 @@
-# Old light
+# The Lost Fleet
 
 A self-contained, single-file space-fleet-battle game inspired by the style of
 the *Lost Fleet* novels — with its own setting and names. The entire game is one
 HTML file you open in a browser: no build step, no server, no dependencies. It
 runs straight off `file://`.
 
-> *Old light* is a working title.
+> Formerly working-titled *Old light*.
 
 ## The idea
 

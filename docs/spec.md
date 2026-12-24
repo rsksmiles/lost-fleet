@@ -1,6 +1,6 @@
-# Old light: specification
+# The Lost Fleet: specification
 
-Describes the prototype as built on 23 December 2026 (v14), including the 0.2c combat limit, synchronised orders and replays, the full-screen layout of section 2.1, rule set 3 (the slow sea with gravity, orbits and slingshots, section 4.12), routs and split orders, and the change-light overlay of section 6.1. Old light is a working title. It is a space fleet battle game inspired by the style of the Lost Fleet novels, with its own setting and names. `design/solar-systems.md` is the brief behind rule set 3. The campaign and its star map are specified in `design/campaign.md` and `design/star-map.md`; their core loop is now built (the star map, campaign state, in-system traversal, jumping and per-system activities — see `progress.md` and `design/campaign-plan.md`), while enemy fleets, battles and scoring remain deferred. Keep this file updated at every step of development.
+Describes the prototype as built on 23 December 2026 (v14), including the 0.2c combat limit, synchronised orders and replays, the full-screen layout of section 2.1, rule set 3 (the slow sea with gravity, orbits and slingshots, section 4.12), routs and split orders, and the change-light overlay of section 6.1. The Lost Fleet (formerly working-titled *Old light*) is a space fleet battle game inspired by the style of the *Lost Fleet* novels, with its own setting and names. `design/solar-systems.md` is the brief behind rule set 3. The campaign and its star map are specified in `design/campaign.md` and `design/star-map.md`; their core loop is now built (the star map, campaign state, in-system traversal, jumping and per-system activities — see `progress.md` and `design/campaign-plan.md`), while enemy fleets, battles and scoring remain deferred. Keep this file updated at every step of development.
 
 ## Version history
 
@@ -35,7 +35,7 @@ The player gives orders to formations, never to single ships. Weapons fire autom
 
 ## 2. Architecture
 
-One self-contained HTML file, `Old light v14.html`, about 1,490 lines, with the change history as a comment at the top. No framework, build step or server.
+One self-contained HTML file, `the-lost-fleet.html`, about 2,270 lines, with the change history as a comment at the top. No framework, build step or server.
 
 | Part | Where | Role |
 |---|---|---|
@@ -419,7 +419,7 @@ The simulation block can be extracted and run in Node:
 
 ```js
 const fs = require('fs');
-const html = fs.readFileSync('Old light.html', 'utf8');
+const html = fs.readFileSync('the-lost-fleet.html', 'utf8');
 const code = html.split('<script id="simcode">')[1].split('</script>')[0];
 const Sim = eval(code + ';Sim');
 
