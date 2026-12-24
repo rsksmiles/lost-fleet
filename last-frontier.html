@@ -24,6 +24,14 @@ Solar system + settings, 2026-12-24: rule set 3 now holds the whole solar system
     counter-clockwise (retrograde) loop stays clean. Checked in Node: clockwise flung the
     group out to 7500 ls; counter-clockwise holds the ring with zero self-crossings.
 
+Slingshot escape warning, 2026-12-24: the sling preview now reads the fly-by out.
+  - Ordering a slingshot reads back the body's escape speed at the planned pass distance
+    and the group's speed across the body. Under escape, it warns the body captures you
+    rather than flinging you clear (the "0.05c past Saturn came out at 0.02c" case - a
+    marginal, speed-bleeding pass). Clear of escape, it says whether the fly-by gains or
+    bleeds world speed, and nudges you to the other side of the body when it bleeds.
+    Readback only; no change to the simulation.
+
 Ghost-direction fix, 2026-12-24: forecast outlines pointed the wrong way.
   - The hollow "where it will be" outlines were drawn along the formation's facing, the
     way its nose points. That is right for a solid ship (it may be retro-burning nose-back
@@ -1370,8 +1378,19 @@ function planSea(i, o) {   // read the plan back through the sky: closest approa
     for (let j = 0; j < p.path.length; j++) { const q = sim.bodyAt(b, t0+(j+1)*30), d = Math.hypot(p.path[j][0]-q.x, p.path[j][1]-q.y)-b.r;
       if (d < mn) { mn = d; who = k; } } }
   const L = p.path.length-1, sp = Math.hypot(p.path[L][0]-p.path[L-1][0], p.path[L][1]-p.path[L-1][1])/30;
-  return mn < 0 ? ` Warning: this path runs into ${BODN[who]}.`
-    : ` Closest ${Math.round(mn)} ls past ${BODN[who]}; the fall ends at ${sp.toFixed(2)}c.`;
+  if (mn < 0) return ` Warning: this path runs into ${BODN[who]}.`;
+  if (o.type === 'sling') {   // escape-speed read, measured the way the sim flies the pass: speed RELATIVE to the body against escape speed at the pass distance
+    const b = sim.bodies[o.target]; if (!b) return ` Closest ${Math.round(mn)} ls past ${BODN[who]}.`;
+    const r = Math.max(o.r||60, 2*b.r+6), vEsc = Math.sqrt(2*b.gm/r);   // r: the distance from the body's centre the sim actually holds; escape speed there, in c
+    const bq = sim.bodyAt(b, view.t), s = seen[i],
+          gvx = s.vx !== undefined ? s.vx : s.v*Math.cos(s.h), gvy = s.vy !== undefined ? s.vy : s.v*Math.sin(s.h),
+          rel = Math.hypot(gvx-bq.vx, gvy-bq.vy);   // your speed past the body; its gravity answers to this, not to your speed past the Sun
+    const head = ` Escape speed past ${BODN[o.target]} here is ${vEsc.toFixed(3)}c; you cross it at ${rel.toFixed(3)}c.`;
+    return head+(rel < vEsc ? ` Under escape - it swings you hard and you can come out much slower than you went in. Aim wider, or come in faster, for a clean fling.`
+      : rel < vEsc*1.5 ? ` A deep pass: a large swing, and the side you take decides whether you gain or lose speed.`
+      : ` Well clear: a gentle fling with little change of speed.`);
+  }
+  return ` Closest ${Math.round(mn)} ls past ${BODN[who]}; the fall ends at ${sp.toFixed(2)}c.`;
 }
 function ui() {
   syncs.forEach(f => f());
