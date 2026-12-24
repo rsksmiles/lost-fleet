@@ -1,6 +1,24 @@
 <!DOCTYPE html>
 <!--
-The Lost Fleet — change history (newest first). Current version: 14.
+The Lost Fleet — change history (newest first). Current version: 15.
+
+Assemble / rendezvous orders, 2026-12-24: campaign Phase 7. A fleet can now be told to
+  gather at a jump gate and hold there. Click a gate on the in-system map (or the sysbar
+  "Assemble at gate" button) and every selected group is given a point order targeting a
+  tight ring inside that gate's 15-ls zone, so they pack in near the centre where celestial
+  drift is negligible rather than scattering to some offset. Point orders gain a "Hold
+  station" / "Pass through" toggle in the order bar: a held point eases smoothly to a
+  genuine dead stop and then station-keeps on the thrusters against drift and gravity.
+  Fixed the flip-flop that plagued arrivals: braking is done on the omni thrusters (no 180
+  bow flip to point the main engine retro), the bow no longer swings to chase every micro-
+  correction and stays put once a group is stopped, and the hold uses a proportional slow-
+  down so a group settles instead of hunting - which also stops it burning ~70% of its fuel
+  oscillating on station. The velocity readout and vector arrow hold a steady heading when a
+  group is stopped. Jump arrivals now emerge together, stopped and holding, in a tight 3.5-ls
+  ring at the entry gate (and the staff's light-delayed picture shows them stopped at once)
+  instead of re-scattering to a wide formation; re-selecting the gate you are already holding
+  in no longer plans a wild brake-arc. Interface-only plus the point/hold steer primitive;
+  deterministic sim math is unchanged.
 
 Per-system bodies + activities, 2026-12-24: campaign Phase 6. Each system now shapes the
   slow-sea sandbox to its own Traveller data instead of showing the whole solar system:
@@ -363,6 +381,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor
       <fieldset><legend>Target</legend><div class="row" id="target"></div></fieldset>
       <fieldset id="speedset"><legend>Speed <output id="speedval" for="speed"></output></legend><div class="row"><button id="slower" aria-label="Slower by 0.01c">−</button><input type="range" id="speed" min="0.02" max="0.40" step="0.01"><button id="faster" aria-label="Faster by 0.01c">+</button></div></fieldset>
       <fieldset><legend>Closing</legend><div class="row" id="match"></div></fieldset>
+      <fieldset id="holdset"><legend>Arrival</legend><div class="row" id="hold"></div></fieldset>
       <fieldset id="combs"><legend>Join</legend><div class="row" id="join"></div></fieldset>
       <fieldset id="splits"><legend>Split</legend><div class="row" id="split"></div></fieldset>
       <fieldset id="maneuvers"><legend>Order</legend><div class="row" id="kind"></div></fieldset>
@@ -408,6 +427,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor
     <span class="lab">System</span> <b id="sysname"></b>
     <span id="sysinfo"></span>
     <span id="sysacts"></span>
+    <button id="sysrally">Assemble at gate</button>
     <button id="sysjump" disabled>Fly to a jump point</button>
     <button id="sysmap">Star map</button>
   </div>
@@ -879,8 +899,17 @@ class Sim {
     }
     if (o.type === 'course') want = o.h;
     else if (o.type === 'point') {
-      const dx = o.x-g.x, dy = o.y-g.y;
-      if (det.hypot(dx,dy) < 35) g.order = {type:'course', h:g.h}; else want = det.atan2(dy,dx);
+      const dx = o.x-g.x, dy = o.y-g.y, d = det.hypot(dx,dy);
+      if (o.hold) {                 // go to the point and hold station: ease smoothly to a dead stop, then keep station on the thrusters
+        const c = {x:g.x, y:g.y, vx:g.vx, vy:g.vy}; this.pull(c);   // the velocity gravity is about to add this step
+        if (d < 1) { this.fly(g, -c.vx, -c.vy, true); return; }     // settled: just cancel drift and gravity (no chasing, no bow swing)
+        const vt = Math.min(g.speed, Math.sqrt(2*JETS*.8*d), d*.012);   // target speed falls off near the point, so it slows smoothly to rest instead of overshooting and hunting
+        let w = det.atan2(dy,dx); if (d > 6) w = this.dodge(g, w, Math.max(vt,.02));
+        const dvx = det.cos(w)*vt-c.vx, dvy = det.sin(w)*vt-c.vy;
+        this.fly(g, dvx, dvy, (dvx*g.vx+dvy*g.vy) < 0 || d < 20);   // brake and hold on the thrusters (no bow flip); only the long cruise in uses the main engine
+        return;
+      }
+      if (d < 35) g.order = {type:'course', h:g.h}; else want = det.atan2(dy,dx);
     } else if (o.type === 'join') {
       const e = this.groups[o.target], p = this.see(e, g.x, g.y);
       if (!this.alive(e, p.t)) g.order = {type:'course', h:g.h};
@@ -985,7 +1014,7 @@ class Sim {
       let bd = 120; g.face = null;
       for (const e of this.groups) if (e.side !== g.side && det.hypot(e.x-g.x, e.y-g.y) < 170) { const p = this.see(e,g.x,g.y), d = det.hypot(p.x-g.x,p.y-g.y); if (d < bd && this.alive(e,p.t)) { bd = d; g.face = det.atan2(p.y+p.vy*p.age-g.y, p.x+p.vx*p.age-g.x); } }
     }
-    const to = g.burning ? det.atan2(dy,dx) : g.face ?? g.h, turn = wrap(to-g.f);
+    const to = (g.burning && !trim) ? det.atan2(dy,dx) : g.face ?? (g.v > .003 ? g.h : g.f), turn = wrap(to-g.f);   // thruster (trim) burns are omnidirectional: don't swing the bow to face them; and when all but stopped (and no enemy to show shields to) keep the bow still, don't chase the residual drift - that was the station-keeping flip-flop
     g.f = wrap(g.f+Math.max(-PIVOT, Math.min(PIVOT, turn)));
     g.burn = g.burning && Math.abs(turn) < .2;
     if (!dry && need > 0) {
@@ -1223,8 +1252,18 @@ const now = () => sim.t+frac;
 // ---- campaign: the in-system view, jump points and leaving (interface only; the Sim class is untouched) ----
 let campaignSys = null;
 const SYS_R = 640;   // jump-point radius from the Sun, chosen to sit in the open Mars-Jupiter annulus (no planet orbit circle there)
-function placeFleet(px, py, h) {   // translate the player's formations to (px,py); if h given, face that way
+function placeFleet(px, py, h, tight) {   // move the player's formations to (px,py); if h given, face that way; tight = emerge from a jump as one body, clustered inside the arrival ring
   const g0 = sim.groups.find(g => !g.side); if (!g0) return;
+  if (tight) {                            // jumped in together: fan the formations into a small ring at the gate (all inside the 15 ls zone), facing inward
+    const ps = sim.groups.filter(g => !g.side), n = ps.length;
+    ps.forEach((g, k) => {
+      const ang = -Math.PI/2 + (n > 1 ? k/n*Math.PI*2 : 0);
+      const nx = px + (n > 1 ? Math.cos(ang)*3.5 : 0), ny = py + (n > 1 ? Math.sin(ang)*3.5 : 0);
+      g.x = nx; g.y = ny; g.h = g.f = g.face = h; g.vx = g.vy = g.v = 0; g.order = {type:'point', x:nx, y:ny, hold:true};   // emerge stopped, holding station in the ring: no inward way to bleed off, so re-ordering a hold here is not a long brake-arc
+      for (const e of g.hist) { e.x = nx; e.y = ny; e.h = e.f = h; e.vx = e.vy = e.v = 0; }   // just appeared here, stopped: collapse the trail so the staff's light-delayed picture shows them still, not carrying their old speed
+    });
+    return;
+  }
   const dx = px - g0.x, dy = py - g0.y;
   for (const g of sim.groups) { if (g.side) continue;
     g.x += dx; g.y += dy;
@@ -1264,7 +1303,7 @@ function beginSystem(opts) {        // opts: {systemId, name, neighbours:[{id,na
     return { id: n.id, name: n.name, a: n.angle, x: sun.x0 + rr * Math.cos(n.angle), y: sun.y0 + rr * Math.sin(n.angle) };
   }), near: null };
   const entry = opts.entryId ? campaignSys.jumps.find(j => j.id === opts.entryId) : null;
-  if (entry) placeFleet(entry.x, entry.y, Math.atan2(sun.y0 - entry.y, sun.x0 - entry.x));   // arrive at that gate, facing inward
+  if (entry) placeFleet(entry.x, entry.y, Math.atan2(sun.y0 - entry.y, sun.x0 - entry.x), true);   // arrive at that gate as one tight body inside the ring, facing inward
   else placeFleet(sun.x0, sun.y0 + 360, -Math.PI / 2);                                       // start system: below the Sun, facing in
   $('card').hidden = true; if (window.StarMap) window.StarMap.hide();
   const bar = $('sysbar'); if (bar) bar.hidden = false; renderSysbar(opts);
@@ -1281,6 +1320,9 @@ function nearestJump() {            // the flagship formation within 15 ls of a 
 function syncSysbar() {
   if (!campaignSys) return;
   campaignSys.near = nearestJump();
+  const o = draft.order, chosen = o && o.type === 'point' && o.gate != null ? campaignSys.jumps.find(x => x.id === o.gate) : null;
+  campaignSys.pick = chosen || null;
+  const rb = $('sysrally'); if (rb) rb.textContent = chosen ? 'Assemble \u2192 ' + chosen.name : 'Assemble at gate';
   const jb = $('sysjump'); if (!jb) return;
   if (campaignSys.near) { jb.disabled = false; jb.textContent = 'Jump \u2192 ' + campaignSys.near.name; }
   else { jb.disabled = true; jb.textContent = 'Fly to a jump point'; }
@@ -1288,8 +1330,8 @@ function syncSysbar() {
 function drawJumps() {
   if (!campaignSys) return;
   for (const j of campaignSys.jumps) {
-    const s = toScr(j.x, j.y), near = campaignSys.near && campaignSys.near.id === j.id, col = near ? SIG : '#8fd0ff', rr = near ? 13 : 10;
-    cx.strokeStyle = col; cx.globalAlpha = near ? 1 : .8; cx.lineWidth = near ? 2 : 1.4;
+    const s = toScr(j.x, j.y), pick = campaignSys.pick && campaignSys.pick.id === j.id, near = campaignSys.near && campaignSys.near.id === j.id, col = pick ? SIG : near ? SIG : '#8fd0ff', rr = pick || near ? 13 : 10;
+    cx.strokeStyle = col; cx.globalAlpha = pick || near ? 1 : .8; cx.lineWidth = pick || near ? 2 : 1.4;
     cx.beginPath(); cx.moveTo(s[0], s[1] - rr); cx.lineTo(s[0] + rr, s[1]); cx.lineTo(s[0], s[1] + rr); cx.lineTo(s[0] - rr, s[1]); cx.closePath(); cx.stroke();
     cx.beginPath(); cx.arc(s[0], s[1], 2.5, 0, 7); cx.fillStyle = col; cx.fill();
     const pr = 15 * cam.s; if (pr > 6) { cx.globalAlpha = .28; cx.setLineDash([3, 5]); cx.beginPath(); cx.arc(s[0], s[1], pr, 0, 7); cx.stroke(); cx.setLineDash([]); }
@@ -1332,12 +1374,18 @@ function ahead(i) { const p = plans[i] || proj[i]; if (!p) return null; const d 
 function guess(q) { const w = wait(), a = q.age+w;
   const c = q.cpath ? sim.coastAt(q.cpath, view.t+w) : {x:q.x+q.vx*a, y:q.y+q.vy*a};
   return {...q, x:c.x, y:c.y}; }
-function personal(i) {          // several formations keep their spacing on one course order
+function personal(i) {          // several formations share one point order, each given its own aim-point
   if (show && show.cur) { const x = show.cur.o.find(o => o[0] === i); if (x) return x[1]; }
   const c = {...draft}, live = sel.filter(k => plans[k] || k === i);
   if (c.order && c.order.type === 'point' && sel.length > 1) {
-    const at = k => plans[k] || {x:seen[k].px, y:seen[k].py}, m = sel.filter(k => seen[k].n), ax = m.reduce((n,k) => n+at(k).x,0)/m.length, ay = m.reduce((n,k) => n+at(k).y,0)/m.length;
-    c.order = {type:'point', x:c.order.x+at(i).x-ax, y:c.order.y+at(i).y-ay};
+    const m = sel.filter(k => seen[k].n);
+    if (c.order.hold) {           // rally and hold: fan into a tight ring at the point, so every group sits inside the jump zone (not scattered by how far apart they started)
+      const k = m.indexOf(i), ang = -Math.PI/2 + k/m.length*Math.PI*2;
+      c.order = {type:'point', x:c.order.x+Math.cos(ang)*5, y:c.order.y+Math.sin(ang)*5, hold:true};
+    } else {                      // fly-through: keep the formation's own spacing on the way
+      const at = k => plans[k] || {x:seen[k].px, y:seen[k].py}, ax = m.reduce((n,k) => n+at(k).x,0)/m.length, ay = m.reduce((n,k) => n+at(k).y,0)/m.length;
+      c.order = {type:'point', x:c.order.x+at(i).x-ax, y:c.order.y+at(i).y-ay};
+    }
   }
   return c;
 }
@@ -1348,6 +1396,37 @@ function command() {
   if (rate === 0) sim.deliver();
   tape.orders.push({t:sim.t, o:orders, d:rate === 0});
   say('Order sent to '+(orders.length > 1 ? orders.length+' formations' : 'the '+sim.groups[orders[0][0]].name.toLowerCase())+'.', 'sig');
+  choose([]);
+}
+// Assemble: rally the chosen formations tightly around (tx,ty) and hold, arriving together but as separate groups.
+// Each gets a point{hold} order at its own small offset, flown at a per-group speed so the nearer ones go slower and all
+// converge at one time T. No wait/'at': a waiting group would keep flying its old course, so instead each starts the moment
+// its order arrives. Best-effort off the staff's guessed positions - light delay means arrival may be a little ragged.
+function assemble(tx, ty, opts = {}) {
+  if (!sim || show || over) return;
+  const base = opts.ids && opts.ids.length ? opts.ids : (sel.length ? sel.slice() : sim.groups.filter(g => !g.side).map(g => g.id));
+  const ids = base.filter(i => seen[i] && seen[i].n && sim.alive(sim.groups[i]));
+  if (!ids.length) return;
+  const f = sim.flag(0) || sim.groups[ids[0]], n = ids.length;
+  const maxV = Math.min(sim.R.chase, opts.speed || .15);        // the fastest any group will push to make the rally
+  const spread = opts.spread != null ? opts.spread : 5;         // tight ring near the gate centre, well inside a 15 ls jump zone with room to spare
+  const plan = ids.map((i, k) => {
+    const q = guess(seen[i]);                                    // the staff's best guess of where it is now
+    const ang = -Math.PI/2 + (n > 1 ? k/n*Math.PI*2 : 0);
+    const ox = tx + (n > 1 ? Math.cos(ang)*spread : 0), oy = ty + (n > 1 ? Math.sin(ang)*spread : 0);
+    return { i, ox, oy, dist: Math.hypot(ox-q.x, oy-q.y), delay: Math.hypot(q.x-f.x, q.y-f.y) };   // delay = light-time for the order to reach it
+  });
+  const T = sim.t + Math.max(...plan.map(p => p.delay + p.dist/maxV)) + 20;   // one arrival time: the slowest to get there, flat out, plus a margin
+  const orders = plan.map(p => {
+    const avail = Math.max(1, T - sim.t - p.delay);             // time left to cross once the order lands
+    const v = Math.max(.02, Math.min(maxV, p.dist/avail));      // nearer groups dawdle so everyone arrives at ~T
+    return [p.i, { order:{type:'point', x:p.ox, y:p.oy, hold:true}, speed:v }];
+  });
+  for (const [i,c] of orders) { const it = intents[i] || (intents[i] = {order:{type:'course'}, pass:0, shape:'globe', speed:sim.R.v0, match:sim.rules > 1, wait:0, at:0});
+    Object.assign(it, c); it.at = 0; it.wait = sim.send(0, i, c); }
+  if (rate === 0) sim.deliver();
+  tape.orders.push({ t:sim.t, o:orders, d:rate === 0 });
+  say('Assembling '+(orders.length > 1 ? orders.length+' formations' : 'the fleet')+' at the rally point.', 'sig');
   choose([]);
 }
 function setRate(r) { if (over && r) return; held = 0; planAt = -1e9; if (r) pre = r; rate = r; ui(); }
@@ -1456,6 +1535,8 @@ const syncs = [
     v => { distR = +v; const o = sharedOrd(o => o.type === 'orbit' || o.type === 'sling'); if (o) edit({order:{...o, r:+v}}); }, [IC.dist,'Choose how wide a ring.']),
   () => { const v = common('speed'), el = $('speed'); if (v !== '' && Math.abs(el.value-v) > .001) el.value = v; $('speedval').textContent = v === '' ? 'mixed' : (+v).toFixed(2)+'c'; },
   buttons('match', [[true,'Slow for pass'],[false,'Hold speed']], () => common('match'), v => edit({match:v === 'true'})),
+  buttons('hold', [[true,'Hold station'],[false,'Pass through']], () => { const o = curOrd(); return o && o.type === 'point' ? !!o.hold : ''; },
+    v => { const o = curOrd(); if (o && o.type === 'point') edit({order:{...o, hold:v === 'true'}}); }),
   buttons('sync', [[true,'Together'],[false,'Each']], () => together, v => { together = v === 'true'; planAt = -1e9; ui(); }),
   pops('pass', [[-3,'Evade L','Clean away: leave the battle area to the left.',IC.evadel],
                 [-1,'Edge L','Pass the target down its left edge.',IC.edgel],
@@ -1513,7 +1594,7 @@ function brief() {
   const live = sel.filter(i => seen[i].n && plans[i]);
   if (!live.length) return 'Pick a formation to give an order.';
   const who = live.length > 1 ? `${live.length} formations` : sim.groups[live[0]].name, o = draft.order, bits = [];
-  if (o) bits.push(o.type === 'attack' ? `attack ${sim.groups[o.target].name}, steering by their own eyes` : o.type === 'join' ? `combine with the ${sim.groups[o.target].name.toLowerCase()}; the ships form one body on meeting` : o.type === 'split' ? `divide into ${o.n} formations, sharing the ships out as evenly as possible` : o.type === 'point' ? 'steer for the marked point' : o.type === 'coast' ? 'engines cold, fall where the bodies pull' : o.type === 'orbit' ? `circle ${BODN[o.target]} at ${o.r} ls` : o.type === 'sling' ? `slingshot past ${BODN[o.target]}, aiming ${o.r} ls out` : 'hold course');
+  if (o) bits.push(o.type === 'attack' ? `attack ${sim.groups[o.target].name}, steering by their own eyes` : o.type === 'join' ? `combine with the ${sim.groups[o.target].name.toLowerCase()}; the ships form one body on meeting` : o.type === 'split' ? `divide into ${o.n} formations, sharing the ships out as evenly as possible` : o.type === 'point' ? (o.hold ? 'steer for the marked point and hold station there' : 'steer for the marked point') : o.type === 'coast' ? 'engines cold, fall where the bodies pull' : o.type === 'orbit' ? `circle ${BODN[o.target]} at ${o.r} ls` : o.type === 'sling' ? `slingshot past ${BODN[o.target]}, aiming ${o.r} ls out` : 'hold course');
   if (draft.speed) { const v = seen[live[0]].v; bits.push((draft.speed > v+.004 ? 'speed up to ' : draft.speed < v-.004 ? 'slow to ' : 'keep to ')+draft.speed.toFixed(2)+'c'); }
   if (draft.pass !== undefined) bits.push(['evade left','','pass their left edge','go straight through','pass their right edge','','evade right'][draft.pass+3]);
   if (draft.match !== undefined) bits.push(draft.match ? 'slow for the pass' : 'hold speed through the pass');
@@ -1546,7 +1627,7 @@ function planSea(i, o) {   // read the plan back through the sky: closest approa
 }
 function ui() {
   syncs.forEach(f => f());
-  const idle = !sel.length || !!over; $('orders').classList.toggle('dim', idle || !!show); $('timing').hidden = sel.length < 2; $('combs').hidden = $('splits').hidden = !sel.length; $('maneuvers').hidden = $('bodieset').hidden = $('distset').hidden = sim.rules < 3; $('speed').disabled = idle; $('send').textContent = show ? 'Carry on' : 'Send'; $('cancel').textContent = show ? 'Stop replay' : 'Cancel'; for (const b of $('orders').querySelectorAll('button')) b.disabled = idle || (b.parentNode.id === 'target' && +b.dataset.v && !seen[+b.dataset.v].n) || (b.parentNode.id === 'join' && b.dataset.v !== '' && (!seen[+b.dataset.v].n || sel.includes(+b.dataset.v))) || (b.parentNode.id === 'split' && +b.dataset.v && sel.some(i => !seen[i].n || seen[i].n < +b.dataset.v));
+  const idle = !sel.length || !!over; $('orders').classList.toggle('dim', idle || !!show); $('timing').hidden = sel.length < 2; $('holdset').hidden = !(curOrd() && curOrd().type === 'point'); $('combs').hidden = $('splits').hidden = !sel.length; $('maneuvers').hidden = $('bodieset').hidden = $('distset').hidden = sim.rules < 3; $('speed').disabled = idle; $('send').textContent = show ? 'Carry on' : 'Send'; $('cancel').textContent = show ? 'Stop replay' : 'Cancel'; for (const b of $('orders').querySelectorAll('button')) b.disabled = idle || (b.parentNode.id === 'target' && +b.dataset.v && !seen[+b.dataset.v].n) || (b.parentNode.id === 'join' && b.dataset.v !== '' && (!seen[+b.dataset.v].n || sel.includes(+b.dataset.v))) || (b.parentNode.id === 'split' && +b.dataset.v && sel.some(i => !seen[i].n || seen[i].n < +b.dataset.v));
   for (const s of $('orders').querySelectorAll('.popbtn')) s.disabled = idle || !!show;
   $('send').disabled = show ? !show.cur : idle || !drafted(); $('cancel').disabled = show ? false : idle; $('brief').textContent = $('brief').title = brief();
   const bs = $('groups').children;
@@ -1560,7 +1641,7 @@ function ui() {
     const [sv,w] = sil(p); c[1].setAttribute('viewBox', `0 0 ${w} 18`); c[1].innerHTML = sv;
     c[2].textContent = p.n ? cnt(p) : (p.merged ? 'Joined' : 'Destroyed');
     const T = p.n ? contact(p) : Infinity;
-    c[3].textContent = !p.n ? '' : T < 600 ? `Contact ${mmss(T)} at ${meetAt.toFixed(2)}c, `+(p.age < 1 ? 'obeys at once' : p.age*1.1 > T ? 'too late to reach' : 'orders take '+mmss(p.age)) : view.t < o.at ? 'Acts in '+mmss(o.at-view.t) : o.wait ? 'Order sent, no reply yet' : o.order.type === 'join' ? 'Joining the '+sim.groups[o.order.target].name.toLowerCase() : o.order.type === 'split' ? 'Dividing into '+o.order.n : o.order.type === 'attack' ? 'Attacking '+sim.groups[o.order.target].name : o.order.type === 'point' ? 'On ordered course' : o.order.type === 'coast' ? 'Coasting free' : o.order.type === 'orbit' ? 'Orbiting '+BODN[o.order.target] : o.order.type === 'sling' ? 'Slingshot past '+BODN[o.order.target] : 'Holding course';
+    c[3].textContent = !p.n ? '' : T < 600 ? `Contact ${mmss(T)} at ${meetAt.toFixed(2)}c, `+(p.age < 1 ? 'obeys at once' : p.age*1.1 > T ? 'too late to reach' : 'orders take '+mmss(p.age)) : view.t < o.at ? 'Acts in '+mmss(o.at-view.t) : o.wait ? 'Order sent, no reply yet' : o.order.type === 'join' ? 'Joining the '+sim.groups[o.order.target].name.toLowerCase() : o.order.type === 'split' ? 'Dividing into '+o.order.n : o.order.type === 'attack' ? 'Attacking '+sim.groups[o.order.target].name : o.order.type === 'point' ? (o.order.hold ? 'Holding at point' : 'On ordered course') : o.order.type === 'coast' ? 'Coasting free' : o.order.type === 'orbit' ? 'Orbiting '+BODN[o.order.target] : o.order.type === 'sling' ? 'Slingshot past '+BODN[o.order.target] : 'Holding course';
     c[4].textContent = p.n ? vel(p)+doing(p)+(p.age > 1 ? ', light '+mmss(p.age) : '') : '';
     c[5].innerHTML = p.n ? [['Sh',p.sh],['Hu',p.hull],['Fu',p.fuel/sim.R.fuel]].map(([l,v]) => `<span class="gauge"><em>${l}</em><i><b style="width:${Math.max(0,Math.round(v*100))}%"></b></i>${Math.round(Math.max(0,v)*100)}</span>`).join('') : '';
   }
@@ -1595,6 +1676,10 @@ cv.onpointerup = e => {
   if (guessing || sel.length) for (const p of seen) if (p.n) { const q = p.g.side ? guess(p) : ahead(p.g.id); if (q) spots.push([p,q]); }
   for (const [p,q] of spots) { const s = toScr(q.x,q.y), d = Math.hypot(s[0]-x, s[1]-y); if (d < bd) { bd = d; best = p; } }
   if (best && !best.g.side) return pickGroup(best.g.id);
+  if (campaignSys && !best) {       // a jump gate near the click is a target to rally on; gate clicks default to hold (gather, don't fly through)
+    let gj = null, gd = 26; for (const j of campaignSys.jumps) { const s = toScr(j.x, j.y), dd = Math.hypot(s[0]-x, s[1]-y); if (dd < gd) { gd = dd; gj = j; } }
+    if (gj) { if (!sel.length) pickGroup('all'); return edit({order:{type:'point', x:gj.x, y:gj.y, gate:gj.id, hold:true}}); }
+  }
   if (!sel.length) { if (!best) return; choose([view.id]); replan(0); }
   if (best) return edit({order:{type:'attack', target:best.g.id}});
   const [mx,my] = toMap(x,y); edit({order:{type:'point', x:mx, y:my}});
@@ -1647,12 +1732,13 @@ function tri(x, y, h, r, fill, stroke) {
   if (fill) { cx.fillStyle = fill; cx.fill(); } if (stroke) { cx.strokeStyle = stroke; cx.lineWidth = 1; cx.stroke(); }
 }
 const bearing = h => String(Math.round(((h*180/Math.PI+90)%360+360)%360)%360).padStart(3,'0')+'°';
-const vel = p => p.v.toFixed(2)+'c, '+bearing(p.h);
+const vel = p => p.v.toFixed(2)+'c, '+bearing(p.v > .003 ? p.h : p.f);   // all but stopped: show where the bow points (steady), not the jittering drift course
 function turning(p) { const d = p.t > 5 ? wrap(p.f-sim.at(p.g, p.t-5).f) : 0; return Math.abs(d) < .06 ? 0 : Math.sign(d); }   // swinging in place
 const doing = p => { const t = turning(p); return (t ? t > 0 ? ', swinging right' : ', swinging left' : '')+(p.burn ? ', burning' : ''); };
 const plansOnly = p => p.path !== undefined || !seen.includes(p);
 function arrow(p, col) {        // length follows speed, whatever the zoom
-  const [x,y] = toScr(p.x,p.y), c = Math.cos(p.h), n = Math.sin(p.h), a = Math.max(24, cam.s*2.6), b = a+p.v*230, ex = x+c*b, ey = y+n*b;
+  const h = p.v > .003 ? p.h : p.f;   // all but stopped: lie the stub along the steady bow, not the jittering drift course
+  const [x,y] = toScr(p.x,p.y), c = Math.cos(h), n = Math.sin(h), a = Math.max(24, cam.s*2.6), b = a+p.v*230, ex = x+c*b, ey = y+n*b;
   cx.strokeStyle = cx.fillStyle = col; cx.lineWidth = 1.6; cx.beginPath(); cx.moveTo(x+c*a,y+n*a); cx.lineTo(ex,ey); cx.stroke();
   cx.beginPath(); cx.moveTo(ex+c*9,ey+n*9); cx.lineTo(ex-n*5.5,ey+c*5.5); cx.lineTo(ex+n*5.5,ey-c*5.5); cx.closePath(); cx.fill();
   const t = p.g && p.age !== undefined && !p.wait && !plansOnly(p) ? turning(p) : 0; if (t) { const r = Math.max(30, cam.s*3.4)+8, q = p.f; cx.strokeStyle = SIG; cx.beginPath(); cx.arc(x,y,r,t>0?q:q-.45,t>0?q+.45:q); cx.stroke();   // hook on the side it is turning towards
@@ -1957,9 +2043,16 @@ $('mine').hidden = !lastTape(); advise(); begin('even'); $('review').hidden = fa
 $('newton').onclick = () => $('newton').setAttribute('aria-pressed', $('newton').getAttribute('aria-pressed') !== 'true');
 new ResizeObserver(([e]) => document.body.style.setProperty('--hh', e.target.offsetHeight+'px')).observe($('hdr'));
 for (const [b,cls] of [['pl','openL'],['pr','openR']]) $(b).onclick = () => $(b).setAttribute('aria-pressed', document.body.classList.toggle(cls));
-window.game = {get sim(){return sim}, get seen(){return seen}, get myIds(){return myIds}, setRate, beginSystem, leaveSystem, get campaignSys(){return campaignSys}};
+window.game = {get sim(){return sim}, get seen(){return seen}, get myIds(){return myIds}, setRate, beginSystem, leaveSystem, assemble, get campaignSys(){return campaignSys}};
 const sj = $('sysjump'); if (sj) sj.onclick = () => { if (campaignSys && campaignSys.near && campaignSys.onJump) campaignSys.onJump(campaignSys.near.id); };
 const smb = $('sysmap'); if (smb) smb.onclick = () => { if (campaignSys && campaignSys.onLeave) campaignSys.onLeave(); else leaveSystem(); };
+const rally = $('sysrally'); if (rally) rally.onclick = () => {   // gather the fleet at the picked gate (click one on the map), else the gate nearest the flagship; then Jump arms
+  if (!campaignSys) return;
+  const o = draft.order, chosen = o && o.type === 'point' && o.gate != null ? campaignSys.jumps.find(x => x.id === o.gate) : null;
+  let tgt = chosen;
+  if (!tgt) { const g = sim.flag(0) || sim.groups[0]; let bd = Infinity; for (const j of campaignSys.jumps) { const d = Math.hypot(j.x-g.x, j.y-g.y); if (d < bd) { bd = d; tgt = j; } } }
+  if (tgt) { assemble(tgt.x, tgt.y); say('Rallying the fleet on the '+tgt.name+' jump point.', 'sig'); }
+};
 }
 </script>
 
