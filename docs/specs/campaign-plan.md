@@ -121,6 +121,40 @@ travelled route (wired in Phase 3). Verified in the browser: fits the whole
 sector, Chronor reads "14 jumps to Regina", no console errors, battle still
 boots behind the overlay.
 
+## Phase 5 — jumping (done, 2026-12-24)
+
+`jumpTo(dest)` in the star-map block advances the campaign along a lane. The
+armed **"Jump → <name>"** button (set when the flagship is within 15 ls of a
+gate) calls `campaignSys.onJump(gate.id)` → `jumpTo`. Day cost by jump length
+from the lane's own metadata (`laneOf`/`jumpCost`): **1 hex = 4 days, 2 hex =
+7, long = 10** (per `campaign.md`). Each jump **spends one supply**; with none
+left it still jumps but **every ship loses 10 % hull** (`camp.fleet[*].hull
+*= 0.9`). It sets `camp.entryLane = from` so you **arrive at the gate pointing
+back the way you came** (`beginSystem` picks that gate as the entry when it's a
+neighbour), pushes `dest` onto `visited`, advances `day`, saves, and calls
+`setCampaign` to keep the star map in step. Then — unless home is reached — it
+calls `enterSystem(dest, note)` for **continuous traversal**: you drop straight
+into the destination system at the entry gate, with an arrival line in the
+system log. Reaching `camp.goal` sets `camp.won`, leaves the system, re-frames
+the map on the goal and shows a **★ Home** banner in the campaign HUD (the
+Enter-system button is hidden). `camp.won` is set *before* `setCampaign` so the
+HUD renders the banner on the same pass.
+
+Design note: the brief's "merge formations within 15 ls, leave the rest
+behind" is the **ESCAPE battle mechanic** (deferred with battles). In peaceful
+traversal nothing is left behind, and `beginSystem` rebuilds the standard
+formations on arrival, so no consolidation step is needed yet. Wiring the
+actual `camp.fleet` (26 ships, carried hull/missiles/fuel) into the in-system
+formations is a Phase 6+ concern.
+
+Verified in-browser (seed 12345): one real proximity+button jump
+Terra Nova→Sheyou (day 0→4, supplies 6→5, entryLane 0511, dropped into
+Sheyou); then a scripted shortest-path drive to the goal — a full **12-jump**
+Terra Nova→Pixie run, **arriving exactly on each entry gate (dist 0)**, the
+no-supply −10 % hull penalty kicking in once supplies hit 0, the ★ Home banner
+and hidden Enter button on win, New-campaign clearing `won`, and
+save/Resume preserving `pos`/`day`/`supplies`/`entryLane`. Clean console.
+
 ## Phase 4 — in-system view + jump points (done, 2026-12-24)
 
 The battle block gains an interface-only campaign layer (the `Sim` class is

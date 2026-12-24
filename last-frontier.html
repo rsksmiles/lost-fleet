@@ -2,6 +2,17 @@
 <!--
 Old light — change history (newest first). Current version: 14.
 
+Jumping, 2026-12-24: campaign Phase 5. "Jump -> <name>" (armed within 15 ls of a gate)
+  jumps the fleet along that lane: it spends a day cost by jump length (1 hex 4, 2 hex 7,
+  long 10), spends one supply - or, with none left, takes it on empty tanks and every ship
+  loses 10% hull - advances the day, records the destination in the travelled route, sets
+  the entry lane (so you arrive at the gate pointing back the way you came), saves, and
+  drops you straight into the destination system at that entry gate (continuous traversal;
+  the star map underneath is kept in step). Reaching the goal ends the run with a "Home"
+  banner in the campaign HUD (win/replay polish is a later step). Verified in-browser (seed
+  12345): a full 12-jump Terra Nova -> Pixie run, arriving dead on each entry gate, the
+  no-supply hull penalty, the win banner, and save/Resume preserving the entry lane.
+
 In-system view + jump points, 2026-12-24: campaign Phase 4. Entering a system from the
   star map ("Enter system", or a jump destination later) drops the fleet into the slow-sea
   solar system (the battle block's solo sandbox) as the in-system view. One jump point per
@@ -1216,6 +1227,7 @@ function beginSystem(opts) {        // opts: {systemId, name, neighbours:[{id,na
   $('card').hidden = true; if (window.StarMap) window.StarMap.hide();
   const bar = $('sysbar'); if (bar) { bar.hidden = false; $('sysname').textContent = opts.name || opts.systemId || ''; }
   auto = true; look(); fit(1); ui(); syncSysbar();
+  if (opts.note) say(opts.note, 'sig');
 }
 function leaveSystem() { campaignSys = null; const bar = $('sysbar'); if (bar) bar.hidden = true; }
 function nearestJump() {            // the flagship formation within 15 ls of a jump point (true position, like the ESCAPE rule)
@@ -1973,6 +1985,9 @@ const wy = s => s.row * ROWH + (s.col % 2 === 0 ? ROWH / 2 : 0);
 // adjacency + jumps-to-home, by breadth-first search over the lanes
 const adj = new Map(systems.map(s => [s.id, []]));
 if (MAP) for (const L of MAP.lanes) if (adj.has(L.a) && adj.has(L.b)) { adj.get(L.a).push(L.b); adj.get(L.b).push(L.a); }
+const laneOf = new Map();
+if (MAP) for (const L of MAP.lanes) { laneOf.set(L.a + '|' + L.b, L); laneOf.set(L.b + '|' + L.a, L); }
+function jumpCost(a, b) { const L = laneOf.get(a + '|' + b); return !L ? 7 : L.long ? 10 : (L.d <= 1 ? 4 : 7); }   // days: 1 hex 4, 2 hex 7, long 10
 function jumpsFrom(goal) {
   const d = new Map([[goal, 0]]), q = [goal];
   while (q.length) { const v = q.shift(); for (const w of adj.get(v) || []) if (!d.has(w)) { d.set(w, d.get(v) + 1); q.push(w); } }
@@ -2138,11 +2153,14 @@ function hud() {
   if (!camp) { box.hidden = true; return; }
   box.hidden = false;
   const here = byId.get(camp.pos), goal = byId.get(camp.goal), jg = goalDist.get(camp.pos);
+  if (en) en.hidden = !!camp.won;
   box.innerHTML = `<h3>Campaign</h3><dl>`
     + `<dt>Day</dt><dd>${camp.day}</dd><dt>Supplies</dt><dd>${camp.supplies}/8</dd>`
     + `<dt>System</dt><dd>${here ? here.name : camp.pos}</dd><dt>Home</dt><dd>${goal ? goal.name : camp.goal}</dd>`
     + `<dt>Jumps home</dt><dd>${jg == null ? '\u2013' : jg}</dd><dt>Fleet</dt><dd>${camp.fleet.length} ships</dd></dl>`
-    + `<div class="hint">Your fleet is at the lit marker; lit lanes are its jumps. Entering a system and jumping come next.</div>`;
+    + (camp.won
+      ? `<div class="hint" style="color:var(--sig)">\u2605 Home. Your fleet reached ${goal ? goal.name : camp.goal} in ${camp.day} days, ${camp.visited.length - 1} jumps. Start a new campaign to play again.</div>`
+      : `<div class="hint">Enter the system, fly to a jump point, and jump along a lit lane toward home.</div>`);
 }
 // wiring
 const nbtn = $('newcamp'); if (nbtn) nbtn.onclick = () => newCampaign();
@@ -2151,17 +2169,30 @@ $('sm-export').onclick = exportCampaign;
 $('sm-import').onclick = () => $('sm-file').click();
 $('sm-file').onchange = e => { if (e.target.files[0]) importCampaign(e.target.files[0]); e.target.value = ''; };
 // ---- entering a system / jumping ----
-function enterSystem(id) {
+function enterSystem(id, note) {
   id = id || (camp && camp.pos); if (!id || !camp || !window.game || !window.game.beginSystem) return;
   const here = byId.get(id); if (!here) return;
   const neighbours = (adj.get(id) || []).map(nid => { const nb = byId.get(nid);
     return { id: nid, name: nb.name, angle: Math.atan2(wy(nb) - wy(here), wx(nb) - wx(here)) }; });
   const entryId = (camp.entryLane && neighbours.some(n => n.id === camp.entryLane)) ? camp.entryLane : null;
-  window.game.beginSystem({ systemId: id, name: here.name, neighbours, entryId, goalId: camp.goal,
+  window.game.beginSystem({ systemId: id, name: here.name, neighbours, entryId, goalId: camp.goal, note,
     onJump: dest => jumpTo(dest), onLeave: backToMap });
 }
 function backToMap() { if (window.game && window.game.leaveSystem) window.game.leaveSystem(); setCampaign(camp); openView(camp.pos); }
-function jumpTo(dest) { /* Phase 5 fills this in */ backToMap(); }
+// Phase 5 — jump out of the current system to a lane neighbour
+function jumpTo(dest) {
+  if (!camp || !(adj.get(camp.pos) || []).includes(dest)) { backToMap(); return; }
+  const from = camp.pos, days = jumpCost(from, dest), name = byId.get(dest).name;
+  let note;
+  if (camp.supplies > 0) { camp.supplies--; note = 'Jumped to ' + name + '. ' + days + ' days. Supplies ' + camp.supplies + '/8.'; }
+  else { for (const s of camp.fleet) s.hull = Math.max(0, Math.round(s.hull * 0.9)); note = 'Jumped to ' + name + ' on empty tanks: ' + days + ' days, every ship -10% hull.'; }
+  camp.day += days; camp.entryLane = from; camp.pos = dest;
+  if (!camp.visited.includes(dest)) camp.visited.push(dest);
+  if (dest === camp.goal) camp.won = true;            // reached home - end the run (win/replay polish is Step 7)
+  save(); setCampaign(camp);                          // hud() (inside) now sees camp.won; the map shows the fleet at the new system
+  if (camp.won) { if (window.game && window.game.leaveSystem) window.game.leaveSystem(); openView(dest); showInfo(byId.get(dest)); return; }
+  enterSystem(dest, note);                            // continuous traversal: drop straight into the new system at the entry gate
+}
 const eb = $('sm-enter'); if (eb) eb.onclick = () => enterSystem();
 refreshButtons();
 
