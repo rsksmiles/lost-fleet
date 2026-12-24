@@ -2,7 +2,7 @@
 
 Original brief, preserved verbatim so the requirements are not lost.
 Canonical spec for the game as a whole remains `spec.md`; the map it
-uses comes from `star_map.md` (`map.json`).
+uses comes from `star-map.md` (`map.json`).
 
 **Goal:** Add a campaign that uses `map.json`. Read `spec.md` first.
 Keep campaign code separate from the battle simulation. Single battles

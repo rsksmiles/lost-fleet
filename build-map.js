@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// build-map.js -- Phase 1 of the campaign/star-map plan (docs/specs/campaign-plan.md).
+// build-map.js -- Phase 1 of the campaign/star-map plan (docs/design/campaign-plan.md).
 // Reads the three Spinward Marches tab files in data/ and writes data/map.json
 // (for inspection) and data/map.js (window.LF_MAP = {...}, loaded by the game over
 // file://, where fetch() of a local JSON is blocked). Columns are found by header

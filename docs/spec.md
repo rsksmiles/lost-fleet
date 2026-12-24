@@ -1,6 +1,6 @@
 # Old light: specification
 
-Describes the prototype as built on 23 December 2026 (v14), including the 0.2c combat limit, synchronised orders and replays, the full-screen layout of section 2.1, rule set 3 (the slow sea with gravity, orbits and slingshots, section 4.12), routs and split orders, and the change-light overlay of section 6.1. Old light is a working title. It is a space fleet battle game inspired by the style of the Lost Fleet novels, with its own setting and names. `solar-systems.md` is the brief behind rule set 3. The campaign and the star map it will use are specified in `campaign.md` and `star_map.md`; neither is built yet. Keep this file updated at every step of development.
+Describes the prototype as built on 23 December 2026 (v14), including the 0.2c combat limit, synchronised orders and replays, the full-screen layout of section 2.1, rule set 3 (the slow sea with gravity, orbits and slingshots, section 4.12), routs and split orders, and the change-light overlay of section 6.1. Old light is a working title. It is a space fleet battle game inspired by the style of the Lost Fleet novels, with its own setting and names. `design/solar-systems.md` is the brief behind rule set 3. The campaign and its star map are specified in `design/campaign.md` and `design/star-map.md`; their core loop is now built (the star map, campaign state, in-system traversal, jumping and per-system activities — see `progress.md` and `design/campaign-plan.md`), while enemy fleets, battles and scoring remain deferred. Keep this file updated at every step of development.
 
 ## Version history
 
@@ -233,7 +233,7 @@ These are checked in the order shown, except that having no ships left is always
 
 ### 4.12 Rule set 3 - the slow sea and gravity (v8-v13)
 
-The current default, built in six steps from the brief in `solar-systems.md`. One new rule set holds all of it, so rules 1 and 2 keep their old battles bit for bit.
+The current default, built in six steps from the brief in `design/solar-systems.md`. One new rule set holds all of it, so rules 1 and 2 keep their old battles bit for bit.
 
 | | Rule set 3 | Was (rules 1-2) |
 |---|---|---|
@@ -275,7 +275,7 @@ The admiral plans from what the enemy flagship sees, and sends orders at light s
 | Cunning | 0.65 | 12 s | 100% | 23% | 85% | 68% | Yes | 0.96 |
 | Veteran | 1.00 | 12 s | 100% | 5% | 85% | 95% | Yes | 1.15 |
 
-**Speed:** under rules 1-2, Rigid orders 0.2c and never brakes for the pass; the others cruise at 0.3c and brake as the player does; evasions are flown at 0.36c. Under rule set 3 the levels order 0.10c (Rigid 0.13c, evasions 0.14c). Admirals use orbits and slingshots only by accident, never by plan (step 6 of `solar-systems.md`, not built).
+**Speed:** under rules 1-2, Rigid orders 0.2c and never brakes for the pass; the others cruise at 0.3c and brake as the player does; evasions are flown at 0.36c. Under rule set 3 the levels order 0.10c (Rigid 0.13c, evasions 0.14c). Admirals use orbits and slingshots only by accident, never by plan (step 6 of `design/solar-systems.md`, not built).
 
 "Poor formation" means choosing wedge or line, which are currently weaker than globe.
 
@@ -471,10 +471,9 @@ There is no automated test suite. These were one-off scripts.
 - The learning admiral's "level up" messages appear at once.
 
 **Not built**
-- The campaign and the star map (requirements preserved in `campaign.md` and `star_map.md`; nothing built yet)
-- Enemy admirals that exploit gravity, and a permanent Node test suite (steps 6 and 7 of `solar-systems.md`)
+- The rest of the campaign: enemy fleets and news-by-light, battles + ESCAPE, campaign scoring and route replay, and the auto-balance harness (`design/campaign.md` steps 4–8; roadmap in `design/campaign-plan.md`). The core loop — star map, campaign state, in-system traversal, jumping and peaceful activities (fleet repairs / resupply) — is built; see `progress.md`.
+- Enemy admirals that exploit gravity, and a permanent Node test suite (steps 6 and 7 of `design/solar-systems.md`)
 - Captains with their own personalities
-- A campaign, fleet repairs or resupply
 - Saving a battle in progress. Reloading the page loses it.
 - A library of recordings, or sharing them
 - Multiplayer
