@@ -1,6 +1,17 @@
 <!DOCTYPE html>
 <!--
-The Lost Fleet — change history (newest first). Current version: 27.
+The Lost Fleet — change history (newest first). Current version: 28.
+
+No more weaving past a planet, 2026-12-25: a formation routing past a body (worst near a system's gas giants)
+  would weave back and forth, bleeding speed, and could end up stuck circling or never getting by. dodge()
+  chose which side of a body to pass by the GOAL bearing, which head-on sits dead between the two tangents -
+  so gravity's nudges flipped the pick every tick (and with several giants clustered near the path, the
+  nearest blocker itself flipped), swinging the fleet to and fro. It now breaks that tie by the heading the
+  fleet is ALREADY turning: once it leans one way its heading leans that way, so the same tangent stays nearer
+  and it holds one clean arc. The choice is self-committing and stateless, so it never locks the fleet into
+  circling a body or steering it away from its destination. Verified: the planet weave is gone (a gas-giant
+  pass drops from ~20 heading reversals, often never getting past, to ~1 and a clean arc), with no regression
+  to orbits, plain courses, assemble-to-gate, or the far-side-gate hold (which in fact clears the Sun wider).
 
 Readable star-map labels, 2026-12-25: system names were a flat 9px with no outline, so zooming the map in
   never enlarged them and they washed into the lanes - barely readable even at maximum zoom. Every map label
@@ -1283,7 +1294,13 @@ class Sim {
       const dx = hit.x-g.x, dy = hit.y-g.y, d = det.hypot(dx,dy), base = det.atan2(dy,dx);
       const al = d > hr ? det.atan2(Math.sqrt(d*d-hr*hr), hr) : Math.PI/2;
       const w1 = wrap(base+al), w2 = wrap(base-al);
-      want = Math.abs(wrap(w1-want)) < Math.abs(wrap(w2-want)) ? w1 : w2;
+      // Break the two-tangent tie by the way we are ALREADY turning, not the goal bearing. Head-on the goal
+      // sits dead between the two tangents, so gravity's nudges used to flip the pick every tick and the fleet
+      // weaved past the body (the planet-dodge flip-flop). Refer to the heading instead: once the fleet leans
+      // one way its heading leans that way too, so that tangent stays nearer and it holds one clean arc - a
+      // self-committing choice that needs no stored side and so never locks the fleet into circling a body.
+      const ref = (k === 0 && g.v > .02) ? g.h : want;
+      want = Math.abs(wrap(w1-ref)) <= Math.abs(wrap(w2-ref)) ? w1 : w2;
     }
     return want;
   }

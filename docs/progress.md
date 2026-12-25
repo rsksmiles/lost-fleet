@@ -32,6 +32,7 @@ system, up to v14 — is recorded in the change-history comment at the top of
 - [Campaign Phase 18: Autosave on close](#campaign-phase-18-autosave-on-close--2026-12-25)
 - [Campaign Phase 19: Assemble routes to the gate](#campaign-phase-19-assemble-routes-to-the-gate--2026-12-25)
 - [Campaign Phase 20: Readable star-map labels](#campaign-phase-20-readable-star-map-labels--2026-12-25)
+- [Campaign Phase 21: No weaving past a planet](#campaign-phase-21-no-weaving-past-a-planet--2026-12-25)
 
 ---
 
@@ -692,5 +693,37 @@ System names on the strategic star map were barely readable, even at maximum zoo
 ### How to test
 
 Open the map (campaign → **Star map**, or `window.StarMap.openOver()`), zoom in to the cap with the wheel: system names render ~15px with a dark outline and are clearly readable; zoom out to the overview and only the important anchors are labelled (no new clutter). Parse 4/4, console clean.
+
+---
+
+## Campaign Phase 21: No weaving past a planet — 2026-12-25
+
+### What was built
+
+A formation flying past a body — worst near a system's clustered gas giants — would weave back and forth, bleed speed, and sometimes get stuck circling or never pass at all (the "excessive flip-flop" reported from a screencast of a fleet passing Vilis).
+
+**Game (`the-lost-fleet.html`, `Sim.dodge`):**
+- `dodge()` aims along a body's tangent when a straight run would cut inside its berth. It picked which of the two tangents (either side of the body) by the **goal bearing** `want`. Head-on, the goal sits exactly between the two tangents, so the pick was a near-tie that gravity's per-tick nudges flipped — and with several giants near the path, the *nearest blocker itself* flipped from tick to tick, swinging the fleet to and fro and bleeding its way.
+- Now the tie is broken by the fleet's **current heading** (`g.v > .02 ? g.h : want`) for the primary (`k === 0`) body: once the fleet leans one way its heading leans that way, so the same tangent stays nearer and it holds one clean arc. Refinement passes for secondary bodies still aim by the goal.
+
+### Decisions made
+
+- **Heading-referenced, not a stored committed side.** An earlier attempt kept a committed side (and even forced the committed body) in group state. It did kill the weave but was too rigid: it made a fast fleet *circle the Sun* for ~10k ticks, overshoot a gate and fly off, or in one geometry steer *into* a giant. Referencing the heading is self-committing (the fleet's own turn reinforces the choice) yet stateless, so it never locks the fleet into circling a body or away from its goal, and it needs no new fields or lapse logic.
+- **Only the primary (k=0) body uses the heading.** Secondary bodies in the 6-pass refinement still choose by the goal bearing, so the arc still curves back toward the destination.
+
+### Known issues / TODOs
+
+- A fleet squeezing *just inside* a gas giant's berth at low speed (≈15 ls off-path at 0.10c) still wobbles its **bow** (the icon facing) while it nearly stalls, though the **trajectory** stays smooth and it clears the body. Acceptable edge case; not the reported weave.
+- Passing a giant that sits partly off a near-head-on path can route a wide arc (≈200 ls) around it — clean and collision-free, just not the shortest way by.
+
+### How to test
+
+Node (deterministic), compares a cruise past a planet before/after:
+
+```bash
+node /tmp/.../dodge-test2.js   # formation at 0.10c toward a jump point past a planet
+```
+
+A gas-giant pass (Jupiter, gm 0.09) drops from ~22 heading reversals and never getting past, to ~1 reversal and a clean arc (minDist stays well outside the body). Browser: enter a system with gas giants, place a formation cruising at 0.10c toward a jump point past one, `sim.step()` ~6000× — it rounds the giant in one arc and reaches the point. Regressions verified unchanged: `orbit-test.js` exact rings; `gate-test.js` all three far-side-gate cases arrive (the wrong-way/Sun-between case now clears the Sun wider, 70 vs 35 ls); assemble-to-gate all three formations arrive; parse 4/4; console clean.
 
 ---
