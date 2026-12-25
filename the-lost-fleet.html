@@ -1,6 +1,24 @@
 <!DOCTYPE html>
 <!--
-The Lost Fleet — change history (newest first). Current version: 17.
+The Lost Fleet — change history (newest first). Current version: 18.
+
+Star map as a floating window, 2026-12-25: the Spinward Marches map is no longer a full-screen
+  takeover. Opened from inside a system (the sysbar "Star map" button) it now floats as a styled,
+  draggable window OVER the live system - which keeps running underneath a dimmed backdrop - and
+  no longer tears the system down. Drag it by its title bar (clamped on screen); Close, Esc or a
+  click on the backdrop dismiss it. The old "Enter system" button was wrong when you were already
+  in the system: it now reads "Back to system" and simply returns to the live view, and still reads
+  "Enter system" (and enters) when the map is opened from the title card with no system live.
+
+Planets from above + spin, 2026-12-25: since the tactical map is a 2D top-down view, the planets
+  are now shown from directly above - a polar (azimuthal) projection with the north pole at the
+  centre, the equator at the rim and longitude around - which reads as a disc seen from overhead and
+  matches the map. And they turn: a body large enough on screen re-bakes each frame at a wall-clock
+  longitude (so time compression and pause never spin it absurdly), into one reused scratch canvas,
+  so the spin costs no memory; small/distant bodies keep the cheap static disc. The projection is a
+  one-word switch - GLOBE 'polar' (default) or 'tilt' (the 45-degree 3/4 view from the previous
+  step) - and spin has a Settings toggle. Built with drawImage only (file:// still blocks pixel
+  reads). Verified in-browser (Earth/Mars/Jupiter/Moon overhead discs, an in-game gas giant turning).
 
 Tilted globes, 2026-12-24: the planets are now seen from 45 degrees above their equator (a
   3/4 perspective) instead of pole-on-flat, so the northern hemisphere and the polar cap face
@@ -434,8 +452,9 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor
     <label>Orbit speed <output id="orbval"></output><input type="range" id="orbspeed" min="0.2" max="2" step="0.1"></label>
     <p class="hint">How fast a formation circles once in orbit. 1.0 is the natural speed; lower reads as a gentle, "normal" orbit. Applies to the slow sea.</p>
     <label><input type="checkbox" id="settex"> Planet textures</label>
+    <label><input type="checkbox" id="setspin"> Spin the planets</label>
     <label><input type="checkbox" id="setorb"> Orbit lines</label>
-    <p class="hint">Turn textures off for a lighter picture on a slow machine.</p>
+    <p class="hint">Turn textures or spin off for a lighter picture on a slow machine.</p>
     <button id="setclose">Done</button>
   </div>
 </div>
@@ -1312,16 +1331,17 @@ let adm = 4, war = FRESH(), told = 0;
 try { const w = JSON.parse(localStorage.getItem('oldlight-war')); if (w && w.skill >= 0) war = w; } catch {}
 function keep() { try { localStorage.setItem('oldlight-war', JSON.stringify(war)); } catch {} }
 // player settings (persisted): orbit-speed dial, and two render toggles for weaker machines
-const SETTINGS0 = {orbitMul:1, textures:true, orbitLines:true};
+const SETTINGS0 = {orbitMul:1, textures:true, orbitLines:true, spin:true};
 let settings = {...SETTINGS0};
 try { const s = JSON.parse(localStorage.getItem('oldlight-settings')); if (s) settings = {...SETTINGS0, ...s}; } catch {}
 function saveSettings() { try { localStorage.setItem('oldlight-settings', JSON.stringify(settings)); } catch {} }
 $('cog').onclick = () => {
   $('orbspeed').value = settings.orbitMul; $('orbval').textContent = (+settings.orbitMul).toFixed(1)+'×';
-  $('settex').checked = settings.textures; $('setorb').checked = settings.orbitLines; $('settings').hidden = false;
+  $('settex').checked = settings.textures; $('setspin').checked = settings.spin !== false; $('setorb').checked = settings.orbitLines; $('settings').hidden = false;
 };
 $('orbspeed').oninput = e => { settings.orbitMul = +e.target.value; $('orbval').textContent = settings.orbitMul.toFixed(1)+'×'; if (sim) sim.orbitMul = settings.orbitMul; saveSettings(); };
 $('settex').onchange = e => { settings.textures = e.target.checked; saveSettings(); };
+$('setspin').onchange = e => { settings.spin = e.target.checked; saveSettings(); };
 $('setorb').onchange = e => { settings.orbitLines = e.target.checked; saveSettings(); };
 $('setclose').onclick = () => { $('settings').hidden = true; };
 $('settings').onclick = e => { if (e.target.id === 'settings') $('settings').hidden = true; };
@@ -1885,7 +1905,17 @@ const BODY_COL = {Sun:'#ffd36a', Mercury:'#9a8b7e', Venus:'#d8b172', Earth:'#3f6
   Oberon:'#93a1a6', Triton:'#cdbfae'};
 const RINGS = {Saturn:{tilt:-0.42, flat:0.42, rIn:1.45, rOut:2.35, col:'#d9c597'},
   Uranus:{tilt:1.35, flat:0.55, rIn:1.5, rOut:1.95, col:'#bfe6ea'}};
-const DISC = {};
+const DISC = {}, IMG = {};               // DISC: the static baked globe; IMG: the source map, kept so a body can be re-baked at a new longitude (to spin)
+const SPIN_MS = 30000;                    // one revolution, on the wall clock - so time compression and pause never spin a planet absurdly
+let frameRT = 0;                          // the current animation timestamp, set each frame by draw(rt)
+const spinScratch = document.createElement('canvas');   // one reusable canvas: large bodies re-bake into it each frame, so spin costs no memory
+function drawWrap(x, img, srcX, srcY, srcW, srcH, dX, dY, dW, dH) {   // a horizontal source slice that wraps around the map's left/right seam
+  const W = img.width; srcX = ((srcX % W) + W) % W;
+  if (srcX + srcW <= W) { x.drawImage(img, srcX, srcY, srcW, srcH, dX, dY, dW, dH); return; }
+  const w1 = W - srcX, f = w1/srcW;                       // the slice straddles the seam: draw it in two, order preserved
+  x.drawImage(img, srcX, srcY, w1, srcH, dX, dY, dW*f, dH);
+  x.drawImage(img, 0, srcY, srcW - w1, srcH, dX + dW*f, dY, dW*(1-f), dH);
+}
 // We view every globe from TILT above its equator: a 3/4 perspective, not pole-on, not edge-on.
 // file:// forbids reading image pixels (getImageData and WebGL texImage2D both throw), so a true
 // per-pixel sphere warp is impossible off disk; drawImage is all we have. We fake the tilt by
@@ -1893,9 +1923,28 @@ const DISC = {};
 // each band as wide as the circle's chord there, so the latitudes -45..+90 show foreshortened and
 // the silhouette stays a clean sphere. Only longitude curvature is skipped; the limb shading hides it.
 const TILT = 45 * Math.PI / 180;
-function bakeDisc(img, size=256) {   // equirectangular map -> tilted, limb-darkened globe, once per body
-  const c = document.createElement('canvas'); c.width = c.height = size; const x = c.getContext('2d'), R = size/2;
-  const sw = img.width*0.62, sx = (img.width-sw)/2;        // central longitudes: least polar distortion
+// How a planet faces the camera. 'polar' looks straight down on the north pole, matching the 2D
+// top-down tactical map (the planet turns like a disc); 'tilt' is a 45-degree 3/4 view. One switch.
+const GLOBE = 'polar';
+function bakeGlobe(img, size, lon, out) { return GLOBE === 'polar' ? bakePolar(img, size, lon, out) : bakeDisc(img, size, lon, out); }
+function bakePolar(img, size=256, lon=0, out) {   // top-down azimuthal: north pole at the centre, equator at the rim, longitude around; lon (0..1) turns it
+  const c = out || document.createElement('canvas'); c.width = c.height = size; const x = c.getContext('2d'), R = size/2;
+  const W = img.width, H = img.height, K = 240, colW = W/K*1.6, t = (2*Math.PI*R/K)*1.7;   // K meridian slivers, each a touch wide so they overlap with no gaps
+  x.save(); x.beginPath(); x.arc(R,R,R,0,7); x.clip(); x.translate(R,R);
+  for (let k=0;k<K;k++) {
+    const th = 2*Math.PI*(k/K + lon), col = (k/K)*W;
+    x.save(); x.rotate(th);
+    drawWrap(x, img, col, 0, colW, H*0.5, -t/2, 0, t, R);   // a meridian column (pole row -> equator row) drawn as a radius (centre -> rim)
+    x.restore();
+  }
+  const g = x.createRadialGradient(0,0,R*0.2, 0,0,R);       // limb darkening rounds the disc into a sphere
+  g.addColorStop(0,'rgba(0,0,0,0)'); g.addColorStop(.68,'rgba(0,0,0,0)'); g.addColorStop(1,'rgba(0,0,0,.5)');
+  x.fillStyle = g; x.fillRect(-R,-R,size,size); x.restore();
+  return c;
+}
+function bakeDisc(img, size=256, lon=0, out) {   // equirectangular map -> tilted, limb-darkened globe; lon (0..1) spins it about its axis
+  const c = out || document.createElement('canvas'); c.width = c.height = size; const x = c.getContext('2d'), R = size/2;
+  const sw = img.width*0.62, sx = (img.width-sw)/2 + lon*img.width;   // central longitudes, scrolled by lon to turn the globe
   const latSrc = p => (0.5 - p/Math.PI) * img.height;      // equirectangular source row for latitude p (radians)
   const chord = y => Math.sqrt(Math.max(0, R*R - (y-R)*(y-R)));
   x.save(); x.beginPath(); x.arc(R,R,R,0,7); x.clip();
@@ -1905,14 +1954,14 @@ function bakeDisc(img, size=256) {   // equirectangular map -> tilted, limb-dark
     const yTop = R - Math.sin(lb - TILT)*R, yBot = R - Math.sin(la - TILT)*R;   // higher latitude sits higher
     if (yBot - yTop < 0.2) continue;
     const yc = (yTop+yBot)/2, hw = chord(yc);
-    x.drawImage(img, sx, latSrc(lb), sw, latSrc(la)-latSrc(lb), R-hw, yTop, 2*hw, yBot-yTop+1);
+    drawWrap(x, img, sx, latSrc(lb), sw, latSrc(la)-latSrc(lb), R-hw, yTop, 2*hw, yBot-yTop+1);
   }
   const capY = R - Math.sin(Math.PI/2 - TILT)*R;           // crown above the visible pole
   const pole = img.height * 0.06, M = 18;                   // the polar cap, sampled once over the crown (pole at the junction): no seam, no repeat
   for (let i=0;i<M;i++) {
     const yTop = capY*i/M, yBot = capY*(i+1)/M, yc = (yTop+yBot)/2, hw = chord(yc);
     const sB = pole*(1 - (i+1)/M), sT = pole*(1 - i/M);     // pole row meets the near face; latitude eases off toward the crown
-    x.drawImage(img, sx, sB, sw, sT - sB, R-hw, yTop, 2*hw, yBot-yTop+1);
+    drawWrap(x, img, sx, sB, sw, sT - sB, R-hw, yTop, 2*hw, yBot-yTop+1);
   }
   const g = x.createRadialGradient(R,R,R*0.25, R,R,R);
   g.addColorStop(0,'rgba(0,0,0,0)'); g.addColorStop(.72,'rgba(0,0,0,0)'); g.addColorStop(1,'rgba(0,0,0,.55)');
@@ -1920,7 +1969,13 @@ function bakeDisc(img, size=256) {   // equirectangular map -> tilted, limb-dark
   return c;
 }
 for (const [name, file] of Object.entries(TEX_FILE)) {
-  const img = new Image(); img.onload = () => { try { DISC[name] = bakeDisc(img); } catch {} }; img.src = 'assets/textures/' + file;
+  const img = new Image(); img.onload = () => { try { IMG[name] = img; DISC[name] = bakeGlobe(img); } catch {} }; img.src = 'assets/textures/' + file;
+}
+function bodyDisc(key, r, phase) {   // the globe to draw: a live-spun frame when the body is big enough to see it turn, else the cheap static disc
+  if (settings.textures === false) return null;
+  if (settings.spin !== false && IMG[key] && r >= 10)
+    return bakeGlobe(IMG[key], 256, ((frameRT/SPIN_MS) + phase) % 1, spinScratch);
+  return DISC[key];
 }
 function ringHalf(sx, sy, r, ring, back) {   // one half of a ring; back half behind the globe, front half over it
   cx.save(); cx.translate(sx, sy); cx.rotate(ring.tilt); cx.scale(1, ring.flat);
@@ -1931,7 +1986,8 @@ function ringHalf(sx, sy, r, ring, back) {   // one half of a ring; back half be
 function paintBody(b, sx, sy, r) {
   const so = sim.bodyAt(sim.bodies[0], sim.t), ss = toScr(so.x, so.y);   // light comes from the Sun
   let dx = ss[0]-sx, dy = ss[1]-sy; const dl = Math.hypot(dx,dy)||1; dx/=dl; dy/=dl;
-  const disc = settings.textures && DISC[b.tex || b.name], ring = RINGS[b.tex || b.name];   // pick the surface map by world type, not by its (per-system) name
+  const key = b.tex || b.name;                                               // pick the surface map by world type, not by its (per-system) name
+  const disc = bodyDisc(key, r, (b.a || 0) / (2*Math.PI)), ring = RINGS[key];   // a live-spun frame when the body is large, else the static disc
   if (!b.p) {                                   // the Sun: bright disc with a soft corona, no terminator
     const halo = cx.createRadialGradient(sx,sy,r*0.6, sx,sy,r*2.6);
     halo.addColorStop(0,'rgba(255,226,150,.5)'); halo.addColorStop(.5,'rgba(255,170,70,.16)'); halo.addColorStop(1,'rgba(255,150,40,0)');
@@ -1959,6 +2015,7 @@ function paintBody(b, sx, sy, r) {
   if (ring) ringHalf(sx, sy, r, ring, false);
 }
 function draw(rt) {
+  frameRT = rt || performance.now();   // drives the planet spin; falls back to wall-clock when draw is called off the RAF loop
   cx.setTransform(dpr,0,0,dpr,0,0); cx.fillStyle = '#060a10'; cx.fillRect(0,0,W,H);
   for (const [a,b,r] of stars) { cx.fillStyle = r > 1 ? '#9fc4d855' : '#9fc4d822'; cx.fillRect((((a*W-cam.x*cam.s*.02)%W)+W)%W, (((b*H-cam.y*cam.s*.02)%H)+H)%H, r, r); }
   const F = toScr(view.x, view.y);
@@ -2171,7 +2228,11 @@ new ResizeObserver(([e]) => document.body.style.setProperty('--hh', e.target.off
 for (const [b,cls] of [['pl','openL'],['pr','openR']]) $(b).onclick = () => $(b).setAttribute('aria-pressed', document.body.classList.toggle(cls));
 window.game = {get sim(){return sim}, get seen(){return seen}, get myIds(){return myIds}, setRate, beginSystem, leaveSystem, assemble, get campaignSys(){return campaignSys}};
 const sj = $('sysjump'); if (sj) sj.onclick = () => { if (campaignSys && campaignSys.near && campaignSys.onJump) campaignSys.onJump(campaignSys.near.id); };
-const smb = $('sysmap'); if (smb) smb.onclick = () => { if (campaignSys && campaignSys.onLeave) campaignSys.onLeave(); else leaveSystem(); };
+const smb = $('sysmap'); if (smb) smb.onclick = () => {   // the map opens as a floating overlay ON the live system; it no longer leaves it
+  if (campaignSys && window.StarMap && window.StarMap.openOver) window.StarMap.openOver();
+  else if (campaignSys && campaignSys.onLeave) campaignSys.onLeave();
+  else leaveSystem();
+};
 const rally = $('sysrally'); if (rally) rally.onclick = () => {   // gather the fleet at the picked gate (click one on the map), else the gate nearest the flagship; then Jump arms
   if (!campaignSys) return;
   const o = draft.order, chosen = o && o.type === 'point' && o.gate != null ? campaignSys.jumps.find(x => x.id === o.gate) : null;
@@ -2184,11 +2245,13 @@ const rally = $('sysrally'); if (rally) rally.onclick = () => {   // gather the 
 
 <!-- ===================== STAR MAP (campaign view) ===================== -->
 <style>
-#starmap{position:fixed;inset:0;z-index:60;background:var(--bg);display:none;color:var(--ink);font-family:Saira,system-ui,sans-serif}
+#sm-backdrop{position:fixed;inset:0;z-index:59;background:rgba(3,7,12,.5);display:none}
+#sm-backdrop.on{display:block}
+#starmap{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:60;width:min(980px,92vw);height:min(700px,88vh);background:var(--bg);border:1px solid var(--line);border-radius:9px;box-shadow:0 22px 70px rgba(0,0,0,.6);overflow:hidden;display:none;color:var(--ink);font-family:Saira,system-ui,sans-serif}
 #starmap.on{display:block}
 #skymap{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
 #skymap.drag{cursor:grabbing}
-#sm-top{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;gap:12px;padding:10px 14px;pointer-events:none}
+#sm-top{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;gap:12px;padding:9px 14px;pointer-events:auto;cursor:move;user-select:none;background:linear-gradient(#0b1623f2,#0b162399);border-bottom:1px solid var(--line);z-index:3}
 #sm-top h2{margin:0;font-size:15px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--own);text-shadow:0 0 12px rgba(127,215,255,.4)}
 #sm-top .sub{color:var(--dim);font-size:12px}
 #sm-top .sp{flex:1}
@@ -2214,6 +2277,7 @@ const rally = $('sysrally'); if (rally) rally.onclick = () => {   // gather the 
 #sm-legend b{color:var(--ink);font-weight:600}
 #sm-note{position:absolute;left:14px;bottom:12px;right:14px;font-size:10.5px;color:#55707f;pointer-events:none}
 </style>
+<div id="sm-backdrop"></div>
 <div id="starmap" aria-hidden="true">
   <canvas id="skymap"></canvas>
   <div id="sm-top">
@@ -2358,9 +2422,25 @@ cvs.addEventListener('wheel', e => {
 }, { passive: false });
 // ---- show / hide ----
 function sub() { if (!MAP) return; const n = s => systems.filter(x => x.side === s).length; $('sm-sub').textContent = `${systems.length} systems \u00b7 ${n('home')} home \u00b7 ${n('enemy')} enemy \u00b7 ${n('neutral')} neutral`; }
-function show() { wrap.classList.add('on'); wrap.setAttribute('aria-hidden', 'false'); resize(); if (!fitted) fit(); sub(); draw(); }
-function hide() { wrap.classList.remove('on'); wrap.setAttribute('aria-hidden', 'true'); }
+function inSystem() { return !!(window.game && window.game.campaignSys); }   // a live system sits behind the map (overlay), vs. opened from the title card
+function show() { $('sm-backdrop').classList.add('on'); wrap.classList.add('on'); wrap.setAttribute('aria-hidden', 'false');
+  wrap.style.left = ''; wrap.style.top = ''; wrap.style.transform = '';   // re-centre the floating window on each open
+  resize(); if (!fitted) fit(); sub(); hud(); draw(); }
+function hide() { wrap.classList.remove('on'); wrap.setAttribute('aria-hidden', 'true'); $('sm-backdrop').classList.remove('on'); }
+function openOver() { if (camp) openView(camp.pos); else show(); }   // overlay the map on the live system without leaving it
 $('sm-close').onclick = hide;
+$('sm-backdrop').onclick = hide;
+(function() {   // drag the window by its title bar
+  const bar = $('sm-top'); let d = null;
+  bar.addEventListener('pointerdown', e => { if (e.target.closest('button')) return;
+    const r = wrap.getBoundingClientRect(); wrap.style.transform = 'none'; wrap.style.left = r.left+'px'; wrap.style.top = r.top+'px';
+    d = {x:e.clientX, y:e.clientY, l:r.left, t:r.top}; try { bar.setPointerCapture(e.pointerId); } catch {} e.preventDefault(); });
+  bar.addEventListener('pointermove', e => { if (!d) return;
+    const maxL = Math.max(8, innerWidth - wrap.offsetWidth - 8), maxT = Math.max(8, innerHeight - wrap.offsetHeight - 8);   // keep the whole window (and its buttons) on screen
+    wrap.style.left = Math.max(8, Math.min(maxL, d.l + e.clientX - d.x)) + 'px';
+    wrap.style.top  = Math.max(8, Math.min(maxT, d.t + e.clientY - d.y)) + 'px'; });
+  bar.addEventListener('pointerup', () => { d = null; });
+})();
 $('sm-fit').onclick = () => { fit(); draw(); };
 const tomap = $('tomap'); if (tomap) tomap.onclick = show;
 window.addEventListener('keydown', e => { if (wrap.classList.contains('on') && e.key === 'Escape') { if (sel) showInfo(null); else hide(); } });
@@ -2431,7 +2511,8 @@ function importCampaign(file) {
 }
 function refreshButtons() { const rb = $('resumecamp'); if (rb) rb.hidden = !loadSaved(); const ex = $('sm-export'); if (ex) ex.hidden = !camp; }
 function hud() {
-  const box = $('sm-hud'), en = $('sm-enter'); if (en) en.hidden = !camp;
+  const box = $('sm-hud'), en = $('sm-enter');
+  if (en) { en.hidden = !camp; en.textContent = inSystem() ? 'Back to system' : 'Enter system'; }   // already in it: the button returns, it does not re-enter
   if (!box) return;
   if (!camp) { box.hidden = true; return; }
   box.hidden = false;
@@ -2477,10 +2558,10 @@ function jumpTo(dest) {
   if (camp.won) { if (window.game && window.game.leaveSystem) window.game.leaveSystem(); openView(dest); showInfo(byId.get(dest)); return; }
   enterSystem(dest, note);                            // continuous traversal: drop straight into the new system at the entry gate
 }
-const eb = $('sm-enter'); if (eb) eb.onclick = () => enterSystem();
+const eb = $('sm-enter'); if (eb) eb.onclick = () => { if (inSystem()) hide(); else enterSystem(); };   // return to the live system, or enter it from the title card
 refreshButtons();
 
-window.StarMap = { show, hide, draw, setRoute: ids => { route = ids || []; draw(); }, select: id => showInfo(byId.get(id)), MAP, toHome };
+window.StarMap = { show, hide, openOver, draw, setRoute: ids => { route = ids || []; draw(); }, select: id => showInfo(byId.get(id)), MAP, toHome };
 window.Campaign = { create: newCampaign, resume, load: loadSaved, save, export: exportCampaign, enter: enterSystem, get state() { return camp; }, setCampaign };
 }
 </script>

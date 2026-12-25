@@ -21,6 +21,8 @@ system, up to v14 — is recorded in the change-history comment at the top of
 - [Campaign Phase 7: Assemble / rendezvous orders](#campaign-phase-7-assemble--rendezvous-orders--2026-12-24)
 - [Campaign Phase 8: Per-system layouts](#campaign-phase-8-per-system-layouts--2026-12-24)
 - [Campaign Phase 9: Tilted globe rendering](#campaign-phase-9-tilted-globe-rendering--2026-12-24)
+- [Campaign Phase 10: Planets from above + spin](#campaign-phase-10-planets-from-above--spin--2026-12-25)
+- [Campaign Phase 11: Star map as a floating window](#campaign-phase-11-star-map-as-a-floating-window--2026-12-25)
 
 ---
 
@@ -319,5 +321,73 @@ node -e 'const h=require("fs").readFileSync("the-lost-fleet.html","utf8");
 ```
 
 In the browser: open `the-lost-fleet.html`, New campaign → Enter, and zoom into any planet. Each globe shows its northern hemisphere and polar cap from above (Earth-type worlds show the ice cap up top; gas giants show foreshortened bands), with the Sun-direction night side shaded on top. Console is clean. Verified against Earth/Mars/Jupiter/Moon discs and an in-game gas giant (Thengo V) with its moons.
+
+---
+
+## Campaign Phase 10: Planets from above + spin — 2026-12-25
+
+### What was built
+
+Because the tactical map is a 2D **top-down** view, the planets are now shown from directly above — a polar (azimuthal) projection — and they rotate.
+
+**Game (`the-lost-fleet.html`):**
+- `bakePolar(img, size, lon, out)` — a top-down bake: `K` meridian slivers, each a column of the equirectangular map (pole row → equator row) drawn as a radius (centre → rim) under `rotate(θ)`, so the **north pole sits at the centre, the equator at the rim, longitude around**. `lon` turns the globe. `drawWrap` draws each slice across the map's left/right seam so the spin is seamless.
+- `GLOBE` constant — `'polar'` (default, from above) or `'tilt'` (the 45° 3/4 view from Phase 9); `bakeGlobe` dispatches, and the loader + `bodyDisc` go through it. One word switches the whole look.
+- **Spin**: `bodyDisc(key, r, phase)` re-bakes a body each frame at `lon = (frameRT/SPIN_MS + phase)` **only when it is large on screen** (`r ≥ 10`), into one reused `spinScratch` canvas — so spin adds no per-body memory and is skipped for the many tiny/distant bodies. `frameRT` is wall-clock (set in `draw(rt)`), so time-compression and pause never spin a planet absurdly. `IMG[name]` keeps the source maps so a body can be re-baked at a new longitude.
+- Settings gained a **Spin the planets** toggle (`settings.spin`, default on), beside Planet textures / Orbit lines.
+
+### Decisions made
+
+- **Top-down matches the game.** The map looks straight down on the orbital plane, so a planet seen from overhead (pole at centre) is the consistent view; the earlier 45° tilt is kept one constant away.
+- **Spin by rotating the texture, not the physics.** The body model and `bodyAt` are untouched; spin is purely a render-time longitude offset in the bake.
+- **Wall-clock spin.** Tying spin to real time (not `sim.t`) keeps it a calm, constant turn whatever the time-compression, and it keeps turning while paused (the RAF loop still draws).
+- **Re-bake only big bodies, into one scratch canvas.** Bounds the cost (a handful of large bodies per frame) and the memory (zero growth); distant bodies that can't show a turn use the static disc.
+- **`drawImage` only.** Off `file://` both `getImageData` and WebGL `texImage2D` throw, so the polar bake, like the tilt, is built purely from `drawImage` slivers.
+
+### Known issues / TODOs
+
+- A gas giant's concentric bands are nearly rotation-symmetric, so its spin is subtle (deliberate — the asymmetric features still carry it); worlds with continents/craters show it clearly.
+- The pole is a convergence point, so the very centre is slightly smeared (natural for an overhead pole).
+- `SPIN_MS` (one revolution ≈ 30 s) and spin direction are fixed constants; not per-body or data-driven.
+
+### How to test
+
+```bash
+node -e 'const h=require("fs").readFileSync("the-lost-fleet.html","utf8");
+  [...h.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].forEach((m,i)=>{try{new Function(m[1])}catch(e){console.log(i,e.message)}});'
+```
+
+In the browser: New campaign → Enter, zoom into any planet. It is drawn from above (polar cap at the centre, equator at the rim) and turns slowly; watch a continent/crater world to see the rotation plainly. Settings (cog) → toggle **Spin the planets** off to freeze them. Set `GLOBE = 'tilt'` in the source to get the 45° view back.
+
+---
+
+## Campaign Phase 11: Star map as a floating window — 2026-12-25
+
+### What was built
+
+The Spinward Marches star map is now a movable popup window instead of a full-screen takeover, and the stale "Enter system" button label is fixed.
+
+**Game (`the-lost-fleet.html`):**
+- `#starmap` restyled from `inset:0` full-screen to a centred, bordered, rounded, shadowed **floating window** (`min(980px,92vw) × min(700px,88vh)`); its absolutely-positioned children (canvas, HUD, info, legend, note) now lay out inside the window unchanged. Added `#sm-backdrop`, a dimmed full-screen layer behind it.
+- `#sm-top` became a **draggable title bar** (pointer drag moves the window, clamped on screen so the buttons stay reachable).
+- Opened from inside a system (the sysbar **Star map** button → `StarMap.openOver()`), the map now overlays the **live** system — which keeps running underneath — instead of calling `onLeave()` and tearing the system down.
+- **Button fix**: the enter button reads **"Back to system"** and simply hides the overlay (returning to the live system) when a system is live (`window.game.campaignSys`), and **"Enter system"** (and enters) when the map is opened from the title card with no system live. Close / Esc / backdrop-click also dismiss.
+
+### Decisions made
+
+- **Overlay, don't leave.** Glancing at the map shouldn't destroy and rebuild the system (losing positions and clock). Keeping the sim alive under a floating window is both the nicer UX and what makes "Back to system" meaningful.
+- **`#starmap` *is* the window.** The existing `resize()` reads `wrap.getBoundingClientRect()`, so making `#starmap` itself the sized box (rather than wrapping a new inner element) kept the canvas-sizing code unchanged; the backdrop is a separate sibling.
+- **Context-aware label from `window.game.campaignSys`.** The one honest signal for "am I already in a system" already crossed the block boundary, so the label and the button's action both key off it.
+- **Re-centre on open, clamp on drag.** Predictable position each open, but the window can't be lost off-screen.
+
+### Known issues / TODOs
+
+- The window does not remember where it was dragged between opens (re-centres each time) — intentional, but could be made sticky.
+- No resize handle; the window is a fixed (viewport-relative) size.
+- Clicking a *different* system on the map still only shows its info — you reach other systems by jumping along lanes from inside a system, not by "entering" from the map.
+
+### How to test
+
+In the browser: New campaign → Enter a system. Click **Star map** on the sysbar: the map opens as a floating window over the still-running system (dimmed behind), and the button reads **Back to system**. Drag the window by its title bar. Click **Back to system** (or Close / Esc / the backdrop) — you return to the exact live system, not a rebuilt one. From the title card (no system entered), open the map: the button reads **Enter system** and entering builds the system as before.
 
 ---
