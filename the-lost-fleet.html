@@ -1,6 +1,15 @@
 <!DOCTYPE html>
 <!--
-The Lost Fleet — change history (newest first). Current version: 28.
+The Lost Fleet — change history (newest first). Current version: 29.
+
+Clearer map lanes and body labels, 2026-12-25: two readability tweaks. (1) The star-map jump lanes were
+  thin (1 px) and faint; they are now a touch thicker (1.6 px) and lighter - solid jumps rgba(152,180,200,.42)
+  and dashed long jumps rgba(150,222,255,.36) - so the network reads clearly without drowning the system dots.
+  (2) In-system, the heavenly bodies were named in a dim steel-grey (#6f8aa0) only once their disc grew past
+  4 px, so most went unnamed at play zoom. They now carry the fleet-group label style (Saira 500 + dark halo):
+  the star and gas giants as bright #d6e6f2 landmarks at 14 px, other planets as softer #aec6d6 at 13 px, named
+  from a lower zoom (r>3), with moons still gated (r>6) so nothing clutters. Gas giants stay canonical - a
+  system shows the number its Traveller PBG data gives (Vilis genuinely has none; most systems have 1-4).
 
 No more weaving past a planet, 2026-12-25: a formation routing past a body (worst near a system's gas giants)
   would weave back and forth, bleeding speed, and could end up stuck circling or never getting by. dodge()
@@ -2219,7 +2228,9 @@ function draw(rt) {
       cx.strokeStyle = '#14283a'; cx.lineWidth = 1; cx.stroke(); cx.setLineDash([]); }
     const o = sim.bodyAt(b, sim.t), s0 = toScr(o.x, o.y), r = Math.max(2, b.r*cam.s);
     paintBody(b, s0[0], s0[1], r);
-    if (r > 4) label(b.name, s0[0], s0[1]-r-7-(RINGS[b.tex || b.name]?r*0.4:0), '#6f8aa0', 'center', 13);
+    const land = !b.p || b.r >= 7;                                       // the star and the gas giants are the system's landmarks
+    if ((b.p && b.p.p) ? r > 6 : r > 3)                                  // name planets freely; moons only once zoomed in
+      label(b.name, s0[0], s0[1]-r-8-(RINGS[b.tex || b.name]?r*0.4:0), land ? '#d6e6f2' : '#aec6d6', 'center', land ? 14 : 13);
   }
   drawJumps();   // campaign jump points (interface overlay)
   // where each enemy could be by now, or by the time the drafted order arrives
@@ -2533,10 +2544,10 @@ function draw() {
   if (!MAP) { ctx.clearRect(0, 0, cvs.width, cvs.height); ctx.fillStyle = C.ink; ctx.font = '16px Saira,sans-serif'; ctx.textAlign = 'center'; ctx.fillText('Star-map data not loaded (data/map.js).', cvs.width / 2, cvs.height / 2); return; }
   ctx.save(); ctx.scale(dpr, dpr); ctx.clearRect(0, 0, W, Hh); ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, Hh);
   // lanes
-  ctx.lineWidth = 1;
+  ctx.lineWidth = 1.6;
   for (const L of MAP.lanes) {
     const a = byId.get(L.a), b = byId.get(L.b); if (!a || !b) continue;
-    ctx.strokeStyle = L.long ? 'rgba(127,215,255,.22)' : 'rgba(120,150,170,.26)';
+    ctx.strokeStyle = L.long ? 'rgba(150,222,255,.36)' : 'rgba(152,180,200,.42)';
     ctx.setLineDash(L.long ? [5, 5] : []);
     ctx.beginPath(); ctx.moveTo(SX(wx(a)), SY(wy(a))); ctx.lineTo(SX(wx(b)), SY(wy(b))); ctx.stroke();
   }

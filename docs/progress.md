@@ -33,6 +33,7 @@ system, up to v14 — is recorded in the change-history comment at the top of
 - [Campaign Phase 19: Assemble routes to the gate](#campaign-phase-19-assemble-routes-to-the-gate--2026-12-25)
 - [Campaign Phase 20: Readable star-map labels](#campaign-phase-20-readable-star-map-labels--2026-12-25)
 - [Campaign Phase 21: No weaving past a planet](#campaign-phase-21-no-weaving-past-a-planet--2026-12-25)
+- [Campaign Phase 22: Clearer map lanes and body labels](#campaign-phase-22-clearer-map-lanes-and-body-labels--2026-12-25)
 
 ---
 
@@ -725,5 +726,31 @@ node /tmp/.../dodge-test2.js   # formation at 0.10c toward a jump point past a p
 ```
 
 A gas-giant pass (Jupiter, gm 0.09) drops from ~22 heading reversals and never getting past, to ~1 reversal and a clean arc (minDist stays well outside the body). Browser: enter a system with gas giants, place a formation cruising at 0.10c toward a jump point past one, `sim.step()` ~6000× — it rounds the giant in one arc and reaches the point. Regressions verified unchanged: `orbit-test.js` exact rings; `gate-test.js` all three far-side-gate cases arrive (the wrong-way/Sun-between case now clears the Sun wider, 70 vs 35 ls); assemble-to-gate all three formations arrive; parse 4/4; console clean.
+
+---
+
+## Campaign Phase 22: Clearer map lanes and body labels — 2026-12-25
+
+### What was built
+
+Two readability tweaks requested from screenshots: the star-map jump lanes were hard to see, and the in-system body names were dim and mostly absent at play zoom.
+
+**Game (`the-lost-fleet.html`):**
+- `StarMap.draw` (lanes) — jump lanes go from 1 px to **1.6 px** and lighter: solid jumps `rgba(120,150,170,.26)` → `rgba(152,180,200,.42)`, dashed long jumps `rgba(127,215,255,.22)` → `rgba(150,222,255,.36)`. The network reads clearly without overpowering the system dots.
+- Tactical `draw` (body labels) — heavenly bodies were named in dim steel-grey `#6f8aa0` only once their disc grew past 4 px. They now use the fleet-group label style (Saira weight-500 + dark halo) with a hierarchy: the **star and gas giants** (`!b.p || b.r >= 7`) as bright `#d6e6f2` at 14 px, **other planets** as softer `#aec6d6` at 13 px, named from a lower zoom (`r > 3`); **moons** (`b.p && b.p.p`) stay gated at `r > 6` so they only appear when zoomed right in.
+
+### Decisions made
+
+- **Gas giants kept canonical.** A system shows the gas-giant count its Traveller PBG data gives — 99 of 153 systems have 1–4, but some (Vilis, Lanth, Saurus, Asgard) genuinely have none. The `buildSystem` → render path already carries this through correctly; no change made. Declined to guarantee a giant per system, which would diverge from the source data and trivialise the "Skim fuel" activity's scarcity.
+- **Landmark vs. planet tint by structure, not name.** `!b.p` (the star) and `b.r >= 7` (gas giants) are the landmarks; moons are detected as `b.p && b.p.p` (a parent that itself orbits). This works for both the campaign `buildSystem` bodies (which set `type`) and the sandbox `mkBodies` bodies (which don't), so no reliance on the `type` field.
+- **Moons stay gated high (`r > 6`).** `label()` has no collision avoidance (only `tag()` does), so naming every moon at mid-zoom would overlap; gating them to close zoom keeps the field clean.
+
+### Known issues / TODOs
+
+- `label()` still has no inter-label collision avoidance, so two planets whose discs nearly coincide on screen can overlap their names. Rare (bodies sit on distinct orbits) and unchanged by this phase.
+
+### How to test
+
+Open the campaign star map (**Star map**): the jump lanes are visibly thicker and lighter against the dark background, both solid and dashed, without washing out the system dots. Enter a system and watch the body names: the Sun and any gas giants show bright at 14 px, other planets softer at 13 px, both in the fleet-group font with a dark halo; zoom in and the inner planets pick up names (`r > 3`), zoom further and moons appear (`r > 6`). Enter a gas-giant system (e.g. Ghandi, Garda-Vilis, Tavonni) to confirm giants render and are labelled; Vilis shows none, as its data dictates. Parse 4/4; console clean.
 
 ---
