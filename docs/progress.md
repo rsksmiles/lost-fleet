@@ -31,6 +31,7 @@ system, up to v14 — is recorded in the change-history comment at the top of
 - [Campaign Phase 17: A continuous campaign clock](#campaign-phase-17-a-continuous-campaign-clock--2026-12-25)
 - [Campaign Phase 18: Autosave on close](#campaign-phase-18-autosave-on-close--2026-12-25)
 - [Campaign Phase 19: Assemble routes to the gate](#campaign-phase-19-assemble-routes-to-the-gate--2026-12-25)
+- [Campaign Phase 20: Readable star-map labels](#campaign-phase-20-readable-star-map-labels--2026-12-25)
 
 ---
 
@@ -665,5 +666,31 @@ const gate = g.campaignSys.jumps[0];
 ```
 
 Expected (verified): all three converge on the gate (incl. the Sun directly between fleet and gate), max wrong-way drift ≤ 10 ls (was ~100 ls / outright stalls), none wreck on the Sun; and a formation parked next to a gate at rest holds station within ~0.3 ls with **zero** bow-reversals and zero residual speed. Node: `node orbit-test.js` still reports exact ring radii (orbit unaffected); all four `<script>` blocks parse (4/4). Console clean.
+
+---
+
+## Campaign Phase 20: Readable star-map labels — 2026-12-25
+
+### What was built
+
+System names on the strategic star map were barely readable, even at maximum zoom.
+
+**Game (`the-lost-fleet.html`, star-map block):**
+- Added two helpers next to `draw()`: `mapSize(base)` returns a font size that grows with `cam.s` (zoom), clamped to `[base, base+5]`; `haloText(t,x,y,color,size,weight)` strokes a dark halo (`rgba(3,7,12,.92)`, round join, width `size/4`) behind the fill so labels stay legible over the lanes.
+- Routed all five label draws through `haloText`: ordinary system names (now `mapSize(11)`, alpha .96, was flat 9px/alpha .72), the `mark()` labels (home/start), the `your fleet` tag, and the no-campaign home/enemy anchors.
+
+### Decisions made
+
+- **Grow-with-zoom, capped.** The map clamps `cam.s` to `[0.2, 5]`, so a flat font never got bigger however far you zoomed — the root of "barely readable at max zoom". `mapSize` ties size to zoom but caps the gain at +5px so labels never dominate the dots; at the overview they are only ~0.2px over base.
+- **Halo instead of a bigger solid font alone.** A dark stroke behind the text buys contrast against both the dark background and the semi-transparent lanes without enlarging the footprint — the same trick the battle view's `label()` already uses.
+- **Overview clutter unchanged.** Ordinary names still only appear for `important` systems or at `cam.s > 1.35`, so the zoomed-out view labels just the few anchors, as before.
+
+### Known issues / TODOs
+
+- No per-label collision avoidance; at mid-zoom with all 153 systems named, adjacent labels can still overlap (pre-existing). The halo makes overlaps more legible but does not declutter them.
+
+### How to test
+
+Open the map (campaign → **Star map**, or `window.StarMap.openOver()`), zoom in to the cap with the wheel: system names render ~15px with a dark outline and are clearly readable; zoom out to the overview and only the important anchors are labelled (no new clutter). Parse 4/4, console clean.
 
 ---

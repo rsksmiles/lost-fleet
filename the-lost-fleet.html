@@ -1,6 +1,13 @@
 <!DOCTYPE html>
 <!--
-The Lost Fleet — change history (newest first). Current version: 26.
+The Lost Fleet — change history (newest first). Current version: 27.
+
+Readable star-map labels, 2026-12-25: system names were a flat 9px with no outline, so zooming the map in
+  never enlarged them and they washed into the lanes - barely readable even at maximum zoom. Every map label
+  now carries a dark halo (a stroke behind the text) for contrast, grows a little as you zoom in (~11px at the
+  overview up to ~15px at full zoom, which the map caps at cam.s 5) instead of staying 9px, and reads at near
+  full opacity. The overview still labels only the important systems, so nothing new clutters it. Two small
+  helpers in the star-map block (mapSize, haloText) back all five label draws.
 
 Assemble routes to the gate instead of scattering, 2026-12-25: ordering the fleet to a jump-off used to send
   formations wandering off - the main body the wrong way entirely, a wing overshooting past the gate - and
@@ -2502,6 +2509,9 @@ function fit() {
   cam.s = Math.min(W / (x1 - x0 + COLW * 2), Hh / (y1 - y0 + ROWH * 2)) * 0.96;
   cam.x = (x0 + x1) / 2; cam.y = (y0 + y1) / 2; fitted = true;
 }
+// map labels grow a little as you zoom in (capped so they never dominate), and carry a dark halo so they stay legible over the lanes
+function mapSize(base) { return Math.max(base, Math.min(base + 5, base + cam.s * 0.8)); }
+function haloText(t, x, y, color, size, weight) { ctx.font = `${weight || 600} ${size}px Saira,sans-serif`; ctx.textAlign = 'center'; ctx.lineWidth = Math.max(2.5, size / 4); ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(3,7,12,.92)'; ctx.strokeText(t, x, y); ctx.fillStyle = color; ctx.fillText(t, x, y); }
 function draw() {
   if (!MAP) { ctx.clearRect(0, 0, cvs.width, cvs.height); ctx.fillStyle = C.ink; ctx.font = '16px Saira,sans-serif'; ctx.textAlign = 'center'; ctx.fillText('Star-map data not loaded (data/map.js).', cvs.width / 2, cvs.height / 2); return; }
   ctx.save(); ctx.scale(dpr, dpr); ctx.clearRect(0, 0, W, Hh); ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, Hh);
@@ -2526,7 +2536,7 @@ function draw() {
     ctx.beginPath(); ctx.fillStyle = col; ctx.arc(X, Y, r, 0, 7); ctx.fill();
     if (s.important) { ctx.beginPath(); ctx.strokeStyle = col; ctx.globalAlpha = .45; ctx.arc(X, Y, r + 3, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; }
     if (icons) drawIcons(s, X, Y);
-    if (names && (s.important || cam.s > 1.35)) { ctx.fillStyle = C.ink; ctx.globalAlpha = .72; ctx.font = '9px Saira,sans-serif'; ctx.textAlign = 'center'; ctx.fillText(s.name, X, Y + r + 11); ctx.globalAlpha = 1; }
+    if (names && (s.important || cam.s > 1.35)) { const fs = mapSize(11); ctx.globalAlpha = .96; haloText(s.name, X, Y + r + fs, C.ink, fs); ctx.globalAlpha = 1; }
   }
   if (camp) {
     const here = byId.get(camp.pos);
@@ -2536,18 +2546,18 @@ function draw() {
         ctx.globalAlpha = .85; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(nx, ny, 6, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; } }
     const mark = (id, color, lab, r) => { const s = byId.get(id); if (!s) return; const X = SX(wx(s)), Y = SY(wy(s));
       ctx.beginPath(); ctx.strokeStyle = color; ctx.lineWidth = 1.5; ctx.arc(X, Y, r, 0, 7); ctx.stroke();
-      ctx.fillStyle = color; ctx.font = '10px Saira,sans-serif'; ctx.textAlign = 'center'; ctx.fillText(s.name + ' \u00b7 ' + lab, X, Y - r - 4); };
+      haloText(s.name + ' \u00b7 ' + lab, X, Y - r - 4, color, mapSize(11.5), 700); };
     mark(camp.goal, C.own, 'home', 9);
     if (camp.startId !== camp.pos) mark(camp.startId, C.foe, 'start', 7);
     if (here) { const hx = SX(wx(here)), hy = SY(wy(here));
       ctx.beginPath(); ctx.fillStyle = C.sig; ctx.arc(hx, hy, 4.5, 0, 7); ctx.fill();
       ctx.beginPath(); ctx.strokeStyle = C.sig; ctx.lineWidth = 1.5; ctx.arc(hx, hy, 9, 0, 7); ctx.stroke();
-      ctx.fillStyle = C.sig; ctx.font = '11px Saira,sans-serif'; ctx.textAlign = 'center'; ctx.fillText('your fleet', hx, hy - 13); }
+      haloText('your fleet', hx, hy - 13, C.sig, mapSize(11.5), 700); }
   } else {
     for (const [key, color, lab] of [['enemy', C.foe, 'enemy home'], ['home', C.own, 'home']]) {
       const s = byId.get(MAP.anchors[key]); if (!s) continue; const X = SX(wx(s)), Y = SY(wy(s));
       ctx.beginPath(); ctx.strokeStyle = color; ctx.lineWidth = 1.5; ctx.arc(X, Y, 8, 0, 7); ctx.stroke();
-      ctx.fillStyle = color; ctx.font = '10px Saira,sans-serif'; ctx.textAlign = 'center'; ctx.fillText(s.name + ' \u00b7 ' + lab, X, Y - 12);
+      haloText(s.name + ' \u00b7 ' + lab, X, Y - 12, color, mapSize(11.5), 700);
     }
   }
   if (sel) { const s = byId.get(sel); if (s) { const X = SX(wx(s)), Y = SY(wy(s)); ctx.beginPath(); ctx.strokeStyle = C.sig; ctx.lineWidth = 1.5; ctx.arc(X, Y, 10, 0, 7); ctx.stroke(); } }
