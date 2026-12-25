@@ -1,6 +1,28 @@
 <!DOCTYPE html>
 <!--
-The Lost Fleet — change history (newest first). Current version: 18.
+The Lost Fleet — change history (newest first). Current version: 19.
+
+Gravity routing and losses that stick, 2026-12-25: two campaign fixes.
+  (1) A formation could be drawn into the Sun. The navigator's keep-clear berth was sized by a
+  body's RADIUS (twice it, plus 6 ls), so the Sun - small radius, deep well - got barely 34 ls, and
+  a slow formation (an "Assemble at gate" order creeps as it arrives) was pulled past it into the
+  star. The berth (berth()) is now sized by MASS plus three margins: the body's radius, a stand-off
+  that scales with its pull (+170*gm, ~78-85 ls for the Sun), a turn-margin (1.7*v^2/ACC) so a fast
+  formation starts its arc early enough to actually make the turn, and a flat 22 ls floor so even the
+  small, light inner planets keep a clear margin. The dodge (dodge()) routes AROUND every massive
+  body, not just the one Sun: each steering tick it finds the nearest body blocking the run-in, aims
+  at the tangent of its berth circle, and arcs past, settling at the destination only once the lane is
+  clear - rather than nudging off a doomed straight line. A separate safeguard (wellFloor()) holds the
+  formation at 1.25x escape speed whenever it is deep in a well, so a slow one makes a hyperbolic
+  flyby instead of being captured into orbit or dragged down. Verified gate-to-gate across the Sun at
+  0.02-0.15c: clean wide arcs, no captures, no orbit-lassos. (A formation ordered to crawl, <=0.03c,
+  can still clip a gas giant's dense moon cluster at some bearings - a known edge, see progress.md.)
+  (2) A formation destroyed in a system came back after the next jump, because the in-system battle
+  and the campaign roster were two disconnected models - the sim was rebuilt full on every entry.
+  The roster is now kept as named formations; leaving or jumping reconciles the survivors back into
+  it (a formation wiped out is gone for good), and a system is entered with only the formations still
+  alive. Damage taken in a battle does not yet carry into the next (losses stick, not wear). Saves
+  migrate from the old flat fleet on load.
 
 Star map as a floating window, 2026-12-25: the Spinward Marches map is no longer a full-screen
   takeover. Opened from inside a system (the sysbar "Star map" button) it now floats as a styled,
@@ -664,7 +686,7 @@ function slot(shape, i) {         // [forward, right] in light-seconds
 
 class Sim {
   // foe: {skill 0..1, learns, habit: net turns to starboard seen, seen: turns counted}
-  constructor(scenario='even', seed=1, foe={skill:.65}, rules=2) {
+  constructor(scenario='even', seed=1, foe={skill:.65}, rules=2, fleet=null) {
     this.rules = rules; this.R = RULES[rules];
     this.t = 0; this.touch = 0; this.seed = seed>>>0; this.groups = []; this.missiles = []; this.mail = []; this.sent = [];
     this.fx = []; this.news = []; this.ids = 0;
@@ -672,7 +694,9 @@ class Sim {
     const hard = scenario === 'hard', solo = scenario === 'solo';   // solo: your fleet and the solar system, no enemy - a sandbox for orbits and slingshots
     this.solo = solo;
     const y0 = (this.rnd()-.5)*700;
-    [['Main body',0,main],['Left wing',-110,wing],['Right wing',110,wing]].forEach(([n,y,l]) => this.add(0,n,-this.R.x0-(y?0:40),y,0,l));
+    // the player's formations: a custom roster (the campaign's surviving formations) if one is given, else the default three
+    const mine = (solo && fleet && fleet.length) ? fleet : [['Main body',0,main],['Left wing',-110,wing],['Right wing',110,wing]];
+    mine.forEach(([n,y,l]) => this.add(0,n,-this.R.x0-(y?0:40),y,0,l));
     if (!solo) [['Alpha',0,main+(hard?' BB CA DD DD':'')],['Bravo',-110,wing+(hard?' CA DD DD':'')],['Charlie',110,wing+(hard?' CA DD DD':'')]]
       .forEach(([n,y,l]) => this.add(1,n,this.R.x0+(y?0:40),y0+y,Math.PI,l));
     this.value0 = [0,1].map(s => this.sum(s, () => this.t));
@@ -1032,7 +1056,8 @@ class Sim {
       if (o.hold) {                 // go to the point and hold station: ease smoothly to a dead stop, then keep station on the thrusters
         const c = {x:g.x, y:g.y, vx:g.vx, vy:g.vy}; this.pull(c);   // the velocity gravity is about to add this step
         if (d < 1) { this.fly(g, -c.vx, -c.vy, true); return; }     // settled: just cancel drift and gravity (no chasing, no bow swing)
-        const vt = Math.min(g.speed, Math.sqrt(2*JETS*.8*d), d*.012);   // target speed falls off near the point, so it slows smoothly to rest instead of overshooting and hunting
+        let vt = Math.min(g.speed, Math.sqrt(2*JETS*.8*d), d*.012);   // target speed falls off near the point, so it slows smoothly to rest instead of overshooting and hunting
+        vt = Math.max(vt, this.wellFloor(g));   // keep hyperbolic way on while passing a well (gates sit far from any star, so this never blocks the final stop)
         let w = det.atan2(dy,dx); if (d > 6) w = this.dodge(g, w, Math.max(vt,.02));
         const dvx = det.cos(w)*vt-c.vx, dvy = det.sin(w)*vt-c.vy;
         this.fly(g, dvx, dvy, (dvx*g.vx+dvy*g.vy) < 0 || d < 20);   // brake and hold on the thrusters (no bow flip); only the long cruise in uses the main engine
@@ -1110,27 +1135,45 @@ class Sim {
       this.fly(g, speed*det.cos(want)-g.vx, speed*det.sin(want)-g.vy, true);   // only side-thrust: the falling is gravity's job
       return;
     }
-    want = this.dodge(g, want, speed);
+    speed = Math.max(speed, this.wellFloor(g));   // carry hyperbolic way past a deep well: a flyby, never an orbit or a capture
+    want = this.dodge(g, want, speed);             // then route clear of every body at that speed
     this.fly(g, speed*det.cos(want)-g.vx, speed*det.sin(want)-g.vy);
   }
-  // Keep well clear of the bodies: if the next few minutes of a straight line would pass
-  // within twice a body's radius, aim along the tangent of that clearance circle instead.
+  // How wide a berth to give a body: a flat minimum (so even a tiny inner planet is never clipped
+  // on a cross-system run), enough room to actually turn around it at this speed (turn radius grows
+  // with v^2, so a fast formation starts bending earlier), and extra for a heavy body's gravity
+  // well (the Sun, gm .25, ~80+ ls). Keyed to MASS, not radius alone, which is what the Sun needed.
+  berth(b, speed) { return Math.max(22, 2*b.r + 6, 1.7*speed*speed/ACC) + 170*b.gm; }
+  // A speed floor near a gravity well: the thrusters alone can't hold a slow formation off a body,
+  // so it must carry enough way to fly PAST. 1.25x ESCAPE speed makes the pass hyperbolic - a clean
+  // flyby, not a near-circular orbit (which is what made it lasso the Sun). Zero away from any well,
+  // and gates sit far from every star, so this never stops a formation settling at its destination.
+  wellFloor(g) {
+    let v = 0;
+    for (const b of this.bodies) { if (b.gm < .02) continue;
+      const o = this.bodyAt(b, this.t), d = det.hypot(o.x-g.x, o.y-g.y);
+      if (d < this.berth(b, this.R.chase)*1.7) v = Math.max(v, 1.25*Math.sqrt(2*b.gm/Math.max(d, b.r))); }
+    return v;
+  }
+  // Keep clear of the bodies: if a straight run ahead would cut inside a body's berth, aim along
+  // the tangent of that circle instead. Re-aimed every step and over several bodies per call, so a
+  // formation routes around the whole inner system - a wide arc, not a straight line into a planet.
   dodge(g, want, speed) {
     if (!this.bodies.length) return want;
-    for (let k = 0; k < 3; k++) {
+    for (let k = 0; k < 6; k++) {
       const ux = det.cos(want), uy = det.sin(want), s = Math.max(speed, .02);
-      let hit = null, hr = 0;
+      let hit = null, hr = 0, hp = Infinity;
       for (const b of this.bodies) {
         let lead = 0, q = this.bodyAt(b, this.t);
         for (let i = 0; i < 3; i++) { q = this.bodyAt(b, this.t+lead);
           lead = Math.max(0, ((q.x-g.x)*ux+(q.y-g.y)*uy)/s); }
-        const perp = (q.x-g.x)*uy-(q.y-g.y)*ux, R = 2*b.r+6;
-        if (Math.abs(perp) < R && (!hit || Math.abs(perp) < Math.abs(hr))) { hit = q; hr = R; }
+        const R = this.berth(b, speed), ahead = (q.x-g.x)*ux+(q.y-g.y)*uy, perp = (q.x-g.x)*uy-(q.y-g.y)*ux;
+        if (ahead > -R && Math.abs(perp) < R && Math.abs(perp) < hp) { hit = q; hr = R; hp = Math.abs(perp); }   // the nearest body actually blocking the run ahead
       }
       if (!hit) break;
-      const dx = hit.x-g.x, dy = hit.y-g.y, d = det.hypot(dx,dy);
+      const dx = hit.x-g.x, dy = hit.y-g.y, d = det.hypot(dx,dy), base = det.atan2(dy,dx);
       const al = d > hr ? det.atan2(Math.sqrt(d*d-hr*hr), hr) : Math.PI/2;
-      const base = det.atan2(dy,dx), w1 = wrap(base+al), w2 = wrap(base-al);
+      const w1 = wrap(base+al), w2 = wrap(base-al);
       want = Math.abs(wrap(w1-want)) < Math.abs(wrap(w2-want)) ? w1 : w2;
     }
     return want;
@@ -1365,10 +1408,10 @@ function hold(rt) {              // stop at a recorded order and show its foreca
   const o = show.orders[show.k]; show.cur = o; choose(o.o.map(x => x[0]).filter(i => seen[i].n)); if (!sel.length) return release();
   draft = {...o.o[0][1]}; show.till = rt+(o.why ? 2500+o.why.split(' ').length*330 : 2500); ui();
 }
-function begin(sc, rec) {
+function begin(sc, rec, fleet) {
   const L = adm === 4; show = rec ? {...rec, k:0, cur:null} : null; const foe = rec ? rec.foe : L ? {skill:war.skill, habit:war.habit, seen:war.seen, learns:true} : {skill:ADMIRALS[adm][1]}, seed = rec ? rec.seed : Math.floor(Math.random()*2**32);
   const rs = rec ? rec.rules || 1 : sc === 'solo' ? 3 : ($('newton').getAttribute('aria-pressed') === 'true' ? 3 : 2);   // the sandbox is always the slow sea - gravity only exists there
-  tape = {rules:rs, scenario:sc, seed, foe:{...foe}, orders:[]}; sim = new Sim(sc, seed, foe, rs); coastT = -1e9; coastP = null;
+  tape = {rules:rs, scenario:sc, seed, foe:{...foe}, orders:[]}; sim = new Sim(sc, seed, foe, rs, fleet); coastT = -1e9; coastP = null;
   sim.orbitMul = rec ? (rec.orbitMul || 1) : settings.orbitMul; tape.orbitMul = sim.orbitMul;   // kept in the tape so a replay orbits exactly as recorded
   BODN = sim.bodies.map(b => b.name === 'Sun' ? 'the Sun' : b.name);
   waves = []; pulses = []; seenlight = {}; mkey = {};
@@ -1418,7 +1461,7 @@ function renderSysbar(opts) {
   }
 }
 function beginSystem(opts) {        // opts: {systemId, name, sys (full Traveller record), neighbours:[{id,name,angle}], entryId, goalId, activities, readout, note, onJump, onLeave, onActivity}
-  begin('solo');                   // the slow-sea sandbox: one star system, no enemy
+  begin('solo', null, opts.fleet || null);   // the slow-sea sandbox: one star system, no enemy; the campaign may hand in its surviving formations
   shapeSystem(opts.sys || { id: opts.systemId, name: opts.name, gasGiants: opts.gasGiants });   // build this system's own layout from its Traveller data
   const sun = sim.bodies[0];
   campaignSys = { ...opts, jumps: (opts.neighbours || []).map((n, i) => {
@@ -2226,7 +2269,10 @@ $('mine').hidden = !lastTape(); advise(); begin('even'); $('review').hidden = fa
 $('newton').onclick = () => $('newton').setAttribute('aria-pressed', $('newton').getAttribute('aria-pressed') !== 'true');
 new ResizeObserver(([e]) => document.body.style.setProperty('--hh', e.target.offsetHeight+'px')).observe($('hdr'));
 for (const [b,cls] of [['pl','openL'],['pr','openR']]) $(b).onclick = () => $(b).setAttribute('aria-pressed', document.body.classList.toggle(cls));
-window.game = {get sim(){return sim}, get seen(){return seen}, get myIds(){return myIds}, setRate, beginSystem, leaveSystem, assemble, get campaignSys(){return campaignSys}};
+// The player's formations as they stand in the live sim: each surviving group with its alive ships' classes.
+// The campaign uses this to carry losses across a jump (a formation wiped out does not come back).
+function playerSurvivors() { return sim ? sim.groups.filter(g => !g.side).map(g => ({ name:g.name, ships:g.ships.filter(s => s.joined <= sim.t && s.dead > sim.t).map(s => s.k) })) : null; }
+window.game = {get sim(){return sim}, get seen(){return seen}, get myIds(){return myIds}, setRate, beginSystem, leaveSystem, assemble, playerSurvivors, get campaignSys(){return campaignSys}};
 const sj = $('sysjump'); if (sj) sj.onclick = () => { if (campaignSys && campaignSys.near && campaignSys.onJump) campaignSys.onJump(campaignSys.near.id); };
 const smb = $('sysmap'); if (smb) smb.onclick = () => {   // the map opens as a floating overlay ON the live system; it no longer leaves it
   if (campaignSys && window.StarMap && window.StarMap.openOver) window.StarMap.openOver();
@@ -2450,10 +2496,50 @@ $('sm-legend').innerHTML = '<b>Sides</b> &nbsp;<span style="color:' + C.own + '"
 // ---------------- campaign state (separate from the battle sim) ----------------
 function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 const CAMP_KEY = 'oldlight-campaign';
-const MISSMAX = { BB: 5, CA: 4, DD: 2 };   // full missile load by class (matches fleet0)
-function fleet0() { const mk = (cls, n, m) => Array.from({ length: n }, () => ({ cls, hull: 1, missiles: m, fuel: 1 })); return [...mk('BB', 4, 5), ...mk('CA', 9, 4), ...mk('DD', 13, 2)]; }
-function fleetHull(f) { return Math.round(100 * f.reduce((a, s) => a + s.hull, 0) / f.length); }
-function campReadout() { return camp ? 'Day ' + camp.day + ' \u00b7 Supplies ' + camp.supplies + '/8 \u00b7 Hull ' + fleetHull(camp.fleet) + '%' : ''; }
+const MISSMAX = { BB: 5, CA: 4, DD: 2 };   // full missile load by class
+// The roster is kept as named formations, so a formation wiped out in a system does not reappear
+// after a jump. Each ship: {cls, hull 0..1, missiles, fuel}. FORM0 matches the sim's default three.
+const FORM0 = [['Main body', 'BB BB CA CA CA DD DD DD DD DD'], ['Left wing', 'BB CA CA CA DD DD DD DD'], ['Right wing', 'BB CA CA CA DD DD DD DD']];
+const FORM_Y = [0, -110, 110, -210, 210];
+function ship0(cls) { return { cls, hull: 1, missiles: MISSMAX[cls] || 0, fuel: 1 }; }
+function formations0() { return FORM0.map(([name, list]) => ({ name, ships: list.split(' ').map(ship0) })); }
+function fleetShips(c) { return (c && c.formations ? c.formations : []).flatMap(f => f.ships); }
+function ensureFormations(c) {   // migrate a v1 save (a flat c.fleet) into named formations, filling each by class
+  if (!c || c.formations) return c;
+  const pool = {}; for (const s of (c.fleet || [])) (pool[s.cls] || (pool[s.cls] = [])).push(s);
+  const forms = FORM0.map(([name, list]) => { const ships = [];
+    for (const cls of list.split(' ')) { const got = pool[cls] && pool[cls].shift(); if (got) ships.push(got); }
+    return { name, ships }; });
+  for (const cls in pool) for (const s of pool[cls]) forms[0].ships.push(s);   // anything left over rides with the main body
+  c.formations = forms.filter(f => f.ships.length); delete c.fleet;
+  return c;
+}
+function fleetSpec() {   // [name, y, classlist] per surviving formation, for the sim to spawn (full-hulled; losses stick, damage does not yet carry)
+  return camp && camp.formations ? camp.formations.map((f, i) => [f.name, FORM_Y[i] != null ? FORM_Y[i] : i * 110, f.ships.map(s => s.cls).join(' ')]) : null;
+}
+function fleetHull(c) { const f = fleetShips(c); return f.length ? Math.round(100 * f.reduce((a, s) => a + s.hull, 0) / f.length) : 0; }
+function campReadout() { return camp ? 'Day ' + camp.day + ' \u00b7 Supplies ' + camp.supplies + '/8 \u00b7 Hull ' + fleetHull(camp) + '%' : ''; }
+// Carry the just-fought system's result into the roster: keep, per formation and class, only as
+// many of its ships as survived; a formation reduced to nothing is gone for good. Damage taken in
+// the battle is not written back (that is the deferred full sync) - only the losses stick.
+function reconcileFormations() {
+  const surv = window.game && window.game.playerSurvivors && window.game.playerSurvivors();
+  if (!camp || !camp.formations || !surv) return;
+  const byName = new Map(surv.filter(f => f.ships.length).map(f => [f.name, f]));
+  const next = [];
+  for (const f of camp.formations) {
+    const sg = byName.get(f.name); if (!sg) continue;   // this formation was wiped out: it does not return
+    byName.delete(f.name);
+    const want = {}; for (const cls of sg.ships) want[cls] = (want[cls] || 0) + 1;
+    const byCls = {}; for (const s of f.ships) (byCls[s.cls] || (byCls[s.cls] = [])).push(s);
+    const keep = [];
+    for (const cls in byCls) { byCls[cls].sort((a, b) => b.hull - a.hull);   // the healthiest of a class survive
+      for (let i = 0; i < Math.min(byCls[cls].length, want[cls] || 0); i++) keep.push(byCls[cls][i]); }
+    if (keep.length) next.push({ name: f.name, ships: keep });
+  }
+  for (const sg of byName.values()) next.push({ name: sg.name, ships: sg.ships.map(ship0) });   // a formation born from a split: carry it in fresh
+  camp.formations = next;
+}
 function activitiesFor(sys) {   // the day-cost actions a system offers (campaign.md step 3; raiding an enemy port is a battle, deferred)
   const a = [];
   if (sys.gasGiants > 0) a.push({ id: 'skim', label: 'Skim fuel \u00b72d' });
@@ -2465,10 +2551,10 @@ function activitiesFor(sys) {   // the day-cost actions a system offers (campaig
 function applyActivity(id) {   // mutate the campaign fleet/supplies, spend the days, save; returns the sysbar note + readout
   if (!camp) return null;
   let note;
-  if (id === 'skim') { camp.day += 2; camp.supplies = Math.min(8, camp.supplies + 2); for (const s of camp.fleet) s.fuel = 1; note = 'Skimmed a gas giant: fuel topped off, +2 supplies, 2 days.'; }
+  if (id === 'skim') { camp.day += 2; camp.supplies = Math.min(8, camp.supplies + 2); for (const s of fleetShips(camp)) s.fuel = 1; note = 'Skimmed a gas giant: fuel topped off, +2 supplies, 2 days.'; }
   else if (id === 'mine') { camp.day += 3; camp.supplies = Math.min(8, camp.supplies + 1); note = 'Mined the belt: +1 supply, 3 days.'; }
-  else if (id === 'repair') { camp.day += 4; for (const s of camp.fleet) if (s.hull < 0.70) s.hull = Math.min(0.70, s.hull + 0.15); note = 'Field repairs: +15% hull, up to 70%, 4 days.'; }
-  else if (id === 'port') { camp.day += 5; camp.supplies = 8; for (const s of camp.fleet) { s.hull = 1; s.fuel = 1; s.missiles = MISSMAX[s.cls] || s.missiles; } note = 'Docked at port: full repair, missiles and supplies, 5 days.'; }
+  else if (id === 'repair') { camp.day += 4; for (const s of fleetShips(camp)) if (s.hull < 0.70) s.hull = Math.min(0.70, s.hull + 0.15); note = 'Field repairs: +15% hull, up to 70%, 4 days.'; }
+  else if (id === 'port') { camp.day += 5; camp.supplies = 8; for (const s of fleetShips(camp)) { s.hull = 1; s.fuel = 1; s.missiles = MISSMAX[s.cls] || s.missiles; } note = 'Docked at port: full repair, missiles and supplies, 5 days.'; }
   else return null;
   save(); setCampaign(camp);
   return { note, readout: campReadout() };
@@ -2484,7 +2570,7 @@ function pickEndpoints(rng) {   // far-apart pair, either side, an 8-12 jump sep
   return { goal: MAP.anchors.home, start: MAP.anchors.enemy };   // fallback: the named anchors (14 jumps)
 }
 function setCampaign(c) {
-  camp = c;
+  camp = ensureFormations(c);
   if (c) { route = c.visited.slice(); goalDist = jumpsFrom(c.goal); reach = new Set(adj.get(c.pos) || []); }
   else { route = []; goalDist = toHome; reach = new Set(); }
   hud(); draw();
@@ -2492,7 +2578,7 @@ function setCampaign(c) {
 function newCampaign(seed) {
   if (!MAP) return;
   const s = (seed >>> 0) || ((Math.random() * 2 ** 32) >>> 0), rng = mulberry32(s), ep = pickEndpoints(rng);
-  setCampaign({ version: 1, seed: s, day: 0, supplies: 6, pos: ep.start, startId: ep.start, goal: ep.goal, visited: [ep.start], fleet: fleet0() });
+  setCampaign({ version: 2, seed: s, day: 0, supplies: 6, pos: ep.start, startId: ep.start, goal: ep.goal, visited: [ep.start], formations: formations0() });
   save(); openView(camp.pos);
 }
 function save() { if (!camp) return; try { localStorage.setItem(CAMP_KEY, JSON.stringify(camp)); } catch {} refreshButtons(); }
@@ -2521,7 +2607,7 @@ function hud() {
   box.innerHTML = `<h3>Campaign</h3><dl>`
     + `<dt>Day</dt><dd>${camp.day}</dd><dt>Supplies</dt><dd>${camp.supplies}/8</dd>`
     + `<dt>System</dt><dd>${here ? here.name : camp.pos}</dd><dt>Home</dt><dd>${goal ? goal.name : camp.goal}</dd>`
-    + `<dt>Jumps home</dt><dd>${jg == null ? '\u2013' : jg}</dd><dt>Fleet</dt><dd>${camp.fleet.length} ships</dd></dl>`
+    + `<dt>Jumps home</dt><dd>${jg == null ? '\u2013' : jg}</dd><dt>Fleet</dt><dd>${fleetShips(camp).length} ships, ${camp.formations.length} formation${camp.formations.length === 1 ? '' : 's'}</dd></dl>`
     + (camp.won
       ? `<div class="hint" style="color:var(--sig)">\u2605 Home. Your fleet reached ${goal ? goal.name : camp.goal} in ${camp.day} days, ${camp.visited.length - 1} jumps. Start a new campaign to play again.</div>`
       : `<div class="hint">Enter the system, fly to a jump point, and jump along a lit lane toward home.</div>`);
@@ -2540,17 +2626,19 @@ function enterSystem(id, note) {
     return { id: nid, name: nb.name, angle: Math.atan2(wy(nb) - wy(here), wx(nb) - wx(here)) }; });
   const entryId = (camp.entryLane && neighbours.some(n => n.id === camp.entryLane)) ? camp.entryLane : null;
   window.game.beginSystem({ systemId: id, name: here.name, sys: here, neighbours, entryId, goalId: camp.goal, note,
+    fleet: fleetSpec(),                             // spawn only the formations that are still alive
     activities: activitiesFor(here), readout: campReadout(), onActivity: applyActivity,
     onJump: dest => jumpTo(dest), onLeave: backToMap });
 }
-function backToMap() { if (window.game && window.game.leaveSystem) window.game.leaveSystem(); setCampaign(camp); openView(camp.pos); }
+function backToMap() { reconcileFormations(); if (window.game && window.game.leaveSystem) window.game.leaveSystem(); save(); setCampaign(camp); openView(camp.pos); }
 // Phase 5 — jump out of the current system to a lane neighbour
 function jumpTo(dest) {
   if (!camp || !(adj.get(camp.pos) || []).includes(dest)) { backToMap(); return; }
+  reconcileFormations();                            // carry this system's losses into the roster before leaving it
   const from = camp.pos, days = jumpCost(from, dest), name = byId.get(dest).name;
   let note;
   if (camp.supplies > 0) { camp.supplies--; note = 'Jumped to ' + name + '. ' + days + ' days. Supplies ' + camp.supplies + '/8.'; }
-  else { for (const s of camp.fleet) s.hull = Math.max(0, s.hull - 0.1); note = 'Jumped to ' + name + ' on empty tanks: ' + days + ' days, every ship -10% hull.'; }   // hull is a 0..1 fraction
+  else { for (const s of fleetShips(camp)) s.hull = Math.max(0, s.hull - 0.1); note = 'Jumped to ' + name + ' on empty tanks: ' + days + ' days, every ship -10% hull.'; }   // hull is a 0..1 fraction
   camp.day += days; camp.entryLane = from; camp.pos = dest;
   if (!camp.visited.includes(dest)) camp.visited.push(dest);
   if (dest === camp.goal) camp.won = true;            // reached home - end the run (win/replay polish is Step 7)

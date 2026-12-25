@@ -23,6 +23,7 @@ system, up to v14 — is recorded in the change-history comment at the top of
 - [Campaign Phase 9: Tilted globe rendering](#campaign-phase-9-tilted-globe-rendering--2026-12-24)
 - [Campaign Phase 10: Planets from above + spin](#campaign-phase-10-planets-from-above--spin--2026-12-25)
 - [Campaign Phase 11: Star map as a floating window](#campaign-phase-11-star-map-as-a-floating-window--2026-12-25)
+- [Campaign Phase 12: Gravity routing + losses that stick](#campaign-phase-12-gravity-routing--losses-that-stick--2026-12-25)
 
 ---
 
@@ -389,5 +390,48 @@ The Spinward Marches star map is now a movable popup window instead of a full-sc
 ### How to test
 
 In the browser: New campaign → Enter a system. Click **Star map** on the sysbar: the map opens as a floating window over the still-running system (dimmed behind), and the button reads **Back to system**. Drag the window by its title bar. Click **Back to system** (or Close / Esc / the backdrop) — you return to the exact live system, not a rebuilt one. From the title card (no system entered), open the map: the button reads **Enter system** and entering builds the system as before.
+
+---
+
+## Campaign Phase 12: Gravity routing + losses that stick — 2026-12-25
+
+### What was built
+
+Two campaign bugs, both surfaced by a single playthrough: a formation flew into the Sun while assembling at a jump point on the star's far side, and then the destroyed formation reappeared after the jump.
+
+**Game (`the-lost-fleet.html`) — Sun capture (bug 1):**
+- `Sim.berth(b, speed)` — new keep-clear radius sized by a body's **mass** plus three margins: `Math.max(22, 2·b.r + 6, 1.7·speed²/ACC) + 170·b.gm`. The `170·b.gm` term is the mass stand-off (~78–85 ls for the Sun, gm 0.25); the `1.7·speed²/ACC` term is a turn-margin so a fast formation begins its arc early enough to make the turn; the flat `22` floor keeps even the small, light inner planets clear. Replaces the old `2·b.r + 6` in `dodge`, which gave the small-radius/deep-well Sun barely 34 ls.
+- `Sim.dodge(g, want, speed)` rewritten around `berth`: each steering tick it lead-projects every massive body, finds the nearest one whose berth circle the run-ahead would cut, and re-aims `want` at that circle's tangent (left or right, whichever is closer to the original heading). Iterates up to 6 times so it threads past several bodies in one pass. Applies to **every** body with appreciable mass, not just the Sun.
+- `Sim.wellFloor(g)` — new safeguard: whenever the formation is deep inside a well (within 1.7× a body's berth), it holds at least **1.25× escape speed** (`1.25·sqrt(2·gm/d)`), i.e. a hyperbolic flyby. This is what actually stops a slow formation (an "Assemble at gate" order creeps as it arrives) from being captured into orbit — an earlier floor at ~orbital speed produced a lasso around the Sun. Applied in both the common steering path and the `point`+`hold` branch.
+
+**Game (`the-lost-fleet.html`) — losses that stick (bug 2):**
+- Campaign roster is now **named formations** (`camp.formations = [{name, ships:[{cls,hull,missiles,fuel}]}]`), replacing the flat `camp.fleet`. `FORM0` matches the sim's default three (Main body 10 / Left wing 8 / Right wing 8 = 26). Helpers: `ship0`, `formations0`, `fleetShips`, `fleetSpec`, `ensureFormations` (v1→v2 save migration), `fleetHull`.
+- `reconcileFormations()` — on leaving or jumping, keeps per formation and class only as many of its ships as survived in the live sim; a formation wiped out is dropped. Called at the top of `jumpTo` and in `backToMap`.
+- `Sim` constructor + `begin()` take an optional `fleet` spec; in `'solo'` it spawns those formations instead of the hardcoded three. `beginSystem` passes `opts.fleet`, and `enterSystem` supplies `fleetSpec()` — so a system is entered with only the formations still alive.
+- `window.game.playerSurvivors()` — exposes each live player formation's surviving ships (by class) to the campaign side.
+- `applyActivity` / `jumpTo` hull and fuel loops now iterate `fleetShips(camp)`; the HUD shows "N ships, M formations".
+
+### Decisions made
+
+- **Berth by mass, not radius.** The failure was a mass/radius mismatch (the Sun is light-radius but heavy). A mass stand-off (`170·gm`) is the right physical scale. A first attempt instead scaled the whole berth by `1/v²` and told the formation to "hold cruise and not settle while diverting"; at low speed the berth ballooned past the approach distance, the tangent geometry degenerated, and the forecast paths looped — reverted wholesale. A separate "if caught inside a berth, run straight out (base+π)" branch produced spirals and was also reverted.
+- **Two separate speed terms, for two separate failures.** A *fast* formation fails by turn radius (it can't pivot onto the tangent in time), so the berth carries a `1.7·v²/ACC` turn-margin that widens with speed. A *slow* formation fails by capture (thrusters can't hold it off a deep well), so `wellFloor` floors its speed at a hyperbolic flyby. The floor was first set near *orbital* speed, which made the formation lasso the Sun; `1.25×` *escape* speed is the fix.
+- **Arc around, don't nudge.** Per the request: route *around* the obstruction (aim at the berth tangent each tick) and carry on to the destination, rather than deflecting off a straight line and slowing into the well.
+- **Losses stick; wear does not (yet).** The chosen scope: a destroyed formation stays destroyed and the next system spawns the survivors, but battle damage is not written back into the roster and ships respawn full-hulled. Full two-way hull/ammo sync was deliberately deferred.
+- **Reconcile by formation name.** Entry names the sim's groups from the roster, so leaving can match them back by name. A formation the sim has but the roster doesn't (born from an in-system split/merge) is carried in fresh.
+
+### Known issues / TODOs
+
+- **Gas-giant moon cluster at crawl speed.** A formation *ordered to crawl* (≤0.03c) can still clip a gas giant's dense moon swarm at some bearings: dodging a moon steers it toward the giant, and vice-versa. Two reactive fixes were tried (shadowing the moons; growing the planet's berth to cover them) — one wrecked *more* bodies and lassoed, the other stopped formations settling at the gate — and both were reverted. A robust fix needs precomputed per-system no-go zones rather than per-tick steering; scoped as a separate follow-up. The Sun capture (the actually-reported bug) is fully fixed at every speed.
+- Battle damage (hull, missiles, fuel spent in a fight) still does not carry into the next system — only losses do. Full sync is the deferred follow-up.
+- Merging/splitting formations in-system renames groups, so reconciliation falls back to carrying the renamed group in fresh (correct ship count, but its campaign hull resets to full and the name changes).
+- Spin/`SPIN_MS`, gas-giant subtlety and the star-map drag-position items from Phases 10–11 remain open.
+
+### How to test
+
+Browser (Sun capture, `file://`): drive the real campaign — `window.game.assemble(tx, ty, {speed})` to send all three formations to a gate on the Sun's far side, then poll `window.game.sim.groups` for each formation's min distance to the Sun and whether it wrecked (`g.dead`). Sweep cruise speeds 0.02–0.15c × bearings around the Sun (full gate-to-gate transit). Expect **zero wrecks** at every speed with the Sun in the lane (the old `2·b.r+6` clearance captures a 0.1c formation), min distance to the Sun ~77–108 ls, clean wide arcs (no loop, no orbit-lasso), all formations arriving. Node single-formation tests pass misleadingly — the Sun capture only reproduces with the full 3-formation + planets system, so verify in-browser.
+
+The remaining edge: a full-system sweep (5 speeds × 7 bearings) clears 34/35; the lone failure is a 0.03c formation clipping Jupiter's moon cluster — see Known issues.
+
+Browser (losses stick, `file://`): New campaign → **Enter system** → confirm 3 formations. In the console, mark every ship of one group dead (`window.game.sim` → a side-0 group → `s.dead = sim.t`). Leave via the map (**Back to system**/`onLeave`) → `window.Campaign.state.formations` has dropped that formation. **Enter** the next system → `window.game.playerSurvivors()` shows only the survivors; the dead group does not reappear. Migration: an old `version:1` save with a flat `fleet` resumes into three named formations (26 → 10/8/8) with no flat `fleet` left.
 
 ---
