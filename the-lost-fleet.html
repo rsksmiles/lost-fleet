@@ -1,6 +1,37 @@
 <!DOCTYPE html>
 <!--
-The Lost Fleet — change history (newest first). Current version: 20.
+The Lost Fleet — change history (newest first). Current version: 23.
+
+Orbits are reliable now, 2026-12-25: ordering a formation to Orbit a planet used to make it hunt - the
+  speed and heading jittered and it never settled on a ring, worst around small, light worlds. Cause:
+  the hold was a velocity-matching station-keeper aimed at the physical orbit speed (sqrt(gm/r)), which
+  for a light world is so tiny the formation could never bleed its approach velocity down to it, so the
+  thruster-limited controller overshot and oscillated. Rewritten as a two-phase orbit: from afar it
+  still brakes in on the main engine (capture), but once at the ring it is RAILED - each tick its angle
+  advances one fixed step and its velocity is set so the next step lands exactly on that ring point,
+  centred on where the body will be. It is drawn on rails like the planets themselves, so it is perfectly
+  steady and never hunts. The ring speed is sized to what gravity plus the jets can actually hold
+  (v^2/r <= b.gm/r + JETS), scaled by the orbit-speed setting and capped at cruise. Verified holding the
+  exact ring radius (<0.3% wobble) around Mercury, Earth and Jupiter at close and wide rings, in Node and
+  in the live browser sim. Station-keeping draws a trickle of fuel. Slingshot is unchanged.
+
+Body picker follows the system, 2026-12-25: the Orbit/Slingshot "body" popup in the order bar was stuck
+  listing the default sandbox solar system (Mercury, Venus, ...) instead of the bodies of the system you
+  were actually in. Cause was ordering: begin() builds the order controls (the body list among them) from
+  sim.bodies, but beginSystem() only swaps in the real system's bodies with shapeSystem() AFTER begin()
+  has run - so the picker captured the pre-swap sandbox set. Fix: beginSystem() now rebuilds the order
+  controls (mkOrders()) right after shapeSystem(), and clears the cached popup option row (#poprow) so an
+  already-opened picker refreshes too. Verified the list follows each system (Riverland's 21 bodies, then
+  Farpoint's, with no leftovers) and that moving between systems no longer shows the previous one's bodies.
+
+Skim needs an orbit, 2026-12-25: refuelling at a gas giant was available anywhere in a system that
+  merely had one. Now the Skim activity is only possible when a player formation is actually established
+  in orbit around a gas-giant body - you order an Orbit on the giant, let the formation settle on its
+  ring, and only then does Skim unlock. The sysbar button starts locked and toggles live each frame
+  (new orbitingGiant(): a side-0 formation whose current order is Orbit on a type:'giant' body, sitting
+  within ~1.4x its ring radius - circling it, not still flying in from across the system), with a hint
+  telling you to orbit a giant first. applyActivity re-checks the same gate, so Skim is refused with a
+  message even if the button is somehow pressed while locked. Orbiting a non-giant does not count.
 
 Battle wear carries over, 2026-12-25: the other half of "losses stick". Previously a system's survivors
   came back for the next fight full-hulled, rearmed and refuelled - only the dead stayed dead. Now a
@@ -1063,16 +1094,28 @@ class Sim {
     const o = g.order; let want = g.h, speed = g.speed;
     if (this.t >= g.struck) { this.fly(g, 0, 0); return; }  // struck: engines cold, drift
     if (o.type === 'coast') { this.fly(g, 0, 0); return; }          // engines cold: let the bodies do the steering
-    if (o.type === 'orbit' && this.bodies.length) {                 // the fall does the circling; the engines just capture and hold station
-      const b = this.bodies[o.target], q = this.bodyAt(b, this.t);
-      const rx = g.x-q.x, ry = g.y-q.y, d = det.hypot(rx,ry)||1, r = Math.max(o.r||60, b.r+4);
-      const sg = this.orbitDir;     // a fixed sense (counter-clockwise), so the world path never cusps into a figure-8
-      const vo = Math.sqrt(b.gm/Math.max(d, b.r+2)) * (this.orbitMul||1), nx = rx/d, ny = ry/d;   // the speed this height wants (scaled by the orbit-speed setting)
-      // fall in towards the ring from any range, braking so it arrives at the ring (never overshooting into the body); gentle station-keeping once there
-      const vin = Math.min(Math.min(g.speed, this.R.chase), Math.sqrt(2*ACC*.8*Math.max(0, d-r)));
-      const vr = Math.max(-Math.max(vin, vo/2), Math.min(vo/2, (r-d)*.002)) - sg*b.gm/(d*d);   // ease to the ring, plus the turn the fall makes
-      const c = {x:g.x, y:g.y, vx:g.vx, vy:g.vy}; this.pull(c);     // what gravity is about to do; the engines only correct its excess
-      this.fly(g, q.vx-ny*sg*vo+nx*vr-c.vx, q.vy+nx*sg*vo+ny*vr-c.vy);
+    if (o.type === 'orbit' && this.bodies.length) {   // hold the formation on a steady ring: brake in from afar, then walk the circle kinematically so it never hunts
+      const b = this.bodies[o.target], q = this.bodyAt(b, this.t), q1 = this.bodyAt(b, this.t+1);
+      const rx = g.x-q.x, ry = g.y-q.y, d = det.hypot(rx,ry)||1, r = Math.max(o.r||60, b.r+6);
+      const sg = this.orbitDir;     // one fixed sense, so the world path never cusps into a figure-8
+      // the ring speed: fast enough to read as an orbit, but within what gravity plus the jets can actually hold (v^2/r <= b.gm/r + JETS), scaled by the orbit-speed setting and capped at cruise
+      const vt = Math.min(this.R.chase, Math.sqrt(b.gm + JETS*r), Math.sqrt(b.gm + JETS*.75*r) * (this.orbitMul||1));
+      if (d > r*1.8) {   // CAPTURE: still well outside the ring - fall in on the main engine, braking to arrive at the ring without overshooting, already swinging the right way
+        const nx = rx/d, ny = ry/d, vin = Math.min(this.R.chase, Math.sqrt(2*ACC*.8*(d-r)));
+        const c = {x:g.x, y:g.y, vx:g.vx, vy:g.vy}; this.pull(c);   // cancel the gravity the step will add; the engines supply the rest
+        this.fly(g, q.vx-ny*sg*vt-nx*vin-c.vx, q.vy+nx*sg*vt-ny*vin-c.vy);
+        return;
+      }
+      // HOLD: rail onto the ring - set the velocity so the next step lands exactly on the next ring point, co-moving with the body. On rails like the bodies themselves, so it is perfectly steady and never hunts.
+      const ang = det.atan2(ry,rx) + sg*(vt/r), rr = r + (d-r)*.88;   // next angle on the ring; ease the radius smoothly towards r
+      const px = q1.x + rr*det.cos(ang), py = q1.y + rr*det.sin(ang);   // where it should be next tick, centred on where the body will be
+      const c = {x:g.x, y:g.y, vx:g.vx, vy:g.vy}; this.pull(c);         // the gravity the step is about to add
+      const dvx = (px-g.x)-c.vx, dvy = (py-g.y)-c.vy;                   // the correction to apply on top of that gravity
+      g.fuel = Math.max(0, g.fuel - Math.min(det.hypot(dvx,dvy), JETS));   // a trickle of station-keeping fuel, never more than the jets would cost
+      g.vx += dvx; g.vy += dvy;                                         // apply it in full: a held ring, not a thrust-limited chase (so a light world still gives a real orbit)
+      g.v = det.hypot(g.vx,g.vy); if (g.v > 1e-6) g.h = det.atan2(g.vy,g.vx);
+      g.burn = false; g.burning = false;
+      g.f = wrap(g.f + Math.max(-PIVOT, Math.min(PIVOT, wrap(g.h-g.f))));   // swing the bow to follow the heading at the normal rate
       return;
     }
     if (o.type === 'course') want = o.h;
@@ -1478,7 +1521,8 @@ function renderSysbar(opts) {
   $('sysinfo').textContent = opts.readout || '';
   const box = $('sysacts'); if (box) { box.innerHTML = '';
     for (const a of (opts.activities || [])) {
-      const btn = document.createElement('button'); btn.textContent = a.label; btn.className = 'act';
+      const btn = document.createElement('button'); btn.textContent = a.label; btn.className = 'act'; btn.dataset.act = a.id;
+      if (a.id === 'skim') btn.disabled = !orbitingGiant();   // starts locked until a formation orbits a gas giant
       btn.onclick = () => { if (!campaignSys || !campaignSys.onActivity) return; const r = campaignSys.onActivity(a.id);
         if (r) { if (r.readout) $('sysinfo').textContent = r.readout; if (r.note) say(r.note, 'sig'); } };
       box.appendChild(btn);
@@ -1488,6 +1532,8 @@ function renderSysbar(opts) {
 function beginSystem(opts) {        // opts: {systemId, name, sys (full Traveller record), neighbours:[{id,name,angle}], entryId, goalId, activities, readout, note, onJump, onLeave, onActivity}
   begin('solo', null, opts.fleet || null);   // the slow-sea sandbox: one star system, no enemy; the campaign may hand in its surviving formations
   shapeSystem(opts.sys || { id: opts.systemId, name: opts.name, gasGiants: opts.gasGiants });   // build this system's own layout from its Traveller data
+  mkOrders();                                 // begin() built the body picker from the default sandbox bodies; rebuild it now that shapeSystem has swapped in THIS system's bodies
+  const pr = $('poprow'); if (pr) pr.dataset.pop = '';   // drop the cached option row so an already-used body popup rebuilds for the new bodies
   const sun = sim.bodies[0];
   campaignSys = { ...opts, jumps: (opts.neighbours || []).map((n, i) => {
     const rr = SYS_R + (i % 2) * 70;                       // stagger so near-parallel lanes do not overlap (both radii stay in the clean annulus)
@@ -1508,12 +1554,25 @@ function nearestJump() {            // the flagship formation within 15 ls of a 
   for (const j of campaignSys.jumps) { const d = Math.hypot(g.x - j.x, g.y - j.y); if (d < bd) { bd = d; best = j; } }
   return best;
 }
+function orbitingGiant() {   // true when a player formation is established in orbit around a gas giant - gates the Skim activity
+  if (!sim || !sim.bodies || !sim.bodies.length) return false;
+  for (const g of sim.groups) {
+    if (g.side) continue;
+    const o = g.order; if (!o || o.type !== 'orbit') continue;
+    const b = sim.bodies[o.target]; if (!b || b.type !== 'giant') continue;
+    const q = sim.bodyAt(b, sim.t), d = Math.hypot(g.x - q.x, g.y - q.y), r = Math.max(o.r || 60, b.r + 4);
+    if (d <= r * 1.4 + b.r) return true;   // circling the ring, not still flying in from across the system
+  }
+  return false;
+}
 function syncSysbar() {
   if (!campaignSys) return;
   campaignSys.near = nearestJump();
   const o = draft.order, chosen = o && o.type === 'point' && o.gate != null ? campaignSys.jumps.find(x => x.id === o.gate) : null;
   campaignSys.pick = chosen || null;
   const rb = $('sysrally'); if (rb) rb.textContent = chosen ? 'Assemble \u2192 ' + chosen.name : 'Assemble at gate';
+  const box = $('sysacts'), kb = box && box.querySelector('[data-act="skim"]');   // Skim is only possible from orbit around a gas giant
+  if (kb) { const ok = orbitingGiant(); kb.disabled = !ok; kb.title = ok ? 'Skim this gas giant for fuel' : 'Order a formation to orbit a gas giant first'; }
   const jb = $('sysjump'); if (!jb) return;
   if (campaignSys.near) { jb.disabled = false; jb.textContent = 'Jump \u2192 ' + campaignSys.near.name; }
   else { jb.disabled = true; jb.textContent = 'Fly to a jump point'; }
@@ -2303,7 +2362,7 @@ function playerSurvivors() {   // each live player formation's surviving ships, 
   return sim.groups.filter(g => !g.side).map(g => ({ name:g.name, fuel: Math.max(0, Math.min(1, g.fuel / maxf)),
     ships: g.ships.filter(s => s.joined <= sim.t && s.dead > sim.t).map(s => ({ cls:s.k, hull: Math.max(0, Math.min(1, s.hull / s.c.hull)), missiles: Math.max(0, Math.round(s.miss)) })) }));
 }
-window.game = {get sim(){return sim}, get seen(){return seen}, get myIds(){return myIds}, setRate, beginSystem, leaveSystem, assemble, playerSurvivors, get campaignSys(){return campaignSys}};
+window.game = {get sim(){return sim}, get seen(){return seen}, get myIds(){return myIds}, setRate, beginSystem, leaveSystem, assemble, playerSurvivors, orbitingGiant, get campaignSys(){return campaignSys}};
 const sj = $('sysjump'); if (sj) sj.onclick = () => { if (campaignSys && campaignSys.near && campaignSys.onJump) campaignSys.onJump(campaignSys.near.id); };
 const smb = $('sysmap'); if (smb) smb.onclick = () => {   // the map opens as a floating overlay ON the live system; it no longer leaves it
   if (campaignSys && window.StarMap && window.StarMap.openOver) window.StarMap.openOver();
@@ -2582,7 +2641,9 @@ function activitiesFor(sys) {   // the day-cost actions a system offers (campaig
 function applyActivity(id) {   // mutate the campaign fleet/supplies, spend the days, save; returns the sysbar note + readout
   if (!camp) return null;
   let note;
-  if (id === 'skim') { camp.day += 2; camp.supplies = Math.min(8, camp.supplies + 2); for (const s of fleetShips(camp)) s.fuel = 1; note = 'Skimmed a gas giant: fuel topped off, +2 supplies, 2 days.'; }
+  if (id === 'skim') {
+    if (window.game && window.game.orbitingGiant && !window.game.orbitingGiant()) return { note: 'Order a formation into orbit around a gas giant before skimming its fuel.', readout: campReadout() };
+    camp.day += 2; camp.supplies = Math.min(8, camp.supplies + 2); for (const s of fleetShips(camp)) s.fuel = 1; note = 'Skimmed a gas giant: fuel topped off, +2 supplies, 2 days.'; }
   else if (id === 'mine') { camp.day += 3; camp.supplies = Math.min(8, camp.supplies + 1); note = 'Mined the belt: +1 supply, 3 days.'; }
   else if (id === 'repair') { camp.day += 4; for (const s of fleetShips(camp)) if (s.hull < 0.70) s.hull = Math.min(0.70, s.hull + 0.15); note = 'Field repairs: +15% hull, up to 70%, 4 days.'; }
   else if (id === 'port') { camp.day += 5; camp.supplies = 8; for (const s of fleetShips(camp)) { s.hull = 1; s.fuel = 1; s.missiles = MISSMAX[s.cls] || s.missiles; } note = 'Docked at port: full repair, missiles and supplies, 5 days.'; }

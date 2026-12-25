@@ -25,6 +25,9 @@ system, up to v14 — is recorded in the change-history comment at the top of
 - [Campaign Phase 11: Star map as a floating window](#campaign-phase-11-star-map-as-a-floating-window--2026-12-25)
 - [Campaign Phase 12: Gravity routing + losses that stick](#campaign-phase-12-gravity-routing--losses-that-stick--2026-12-25)
 - [Campaign Phase 13: Battle wear carries over](#campaign-phase-13-battle-wear-carries-over--2026-12-25)
+- [Campaign Phase 14: Skim requires orbiting a gas giant](#campaign-phase-14-skim-requires-orbiting-a-gas-giant--2026-12-25)
+- [Campaign Phase 15: Body picker follows the current system](#campaign-phase-15-body-picker-follows-the-current-system--2026-12-25)
+- [Campaign Phase 16: Reliable (railed) orbits](#campaign-phase-16-reliable-railed-orbits--2026-12-25)
 
 ---
 
@@ -473,5 +476,97 @@ node /tmp/.../wear-test.js   # ALL PASS
 ```
 
 Browser (full loop, `file://`): `Campaign.create(seed)` → `Campaign.enter()` → in `window.game.sim` damage some side-0 ships (`s.hull`, `s.miss`), kill a few (`s.dead = sim.t`), wipe one formation entirely, burn a group's `g.fuel`. `window.game.campaignSys.onLeave()` → `Campaign.state.formations` shows the survivors with their reduced hull/missiles and the formation's fuel, and the wiped formation is gone. `Campaign.enter()` again → `window.game.sim` spawns each ship **at that damaged condition** (not full). Verified: Main body 10→7 (BB 50%/2 missiles, fuel 0.4), Left wing wiped → absent, Right wing CA at 30%/fuel 0.9; console clean.
+
+---
+
+## Campaign Phase 14: Skim requires orbiting a gas giant — 2026-12-25
+
+### What was built
+
+Refuelling by skimming a gas giant used to be available anywhere in a system that merely contained one. Now it is gated on a formation actually being in orbit around a gas-giant body — the natural complement to fuel now being consumed and carried between systems (Phase 13).
+
+**Game (`the-lost-fleet.html`):**
+- `orbitingGiant()` — new predicate (exposed on `window.game`): true when a side-0 formation's current order is `orbit` on a `type:'giant'` body and it is established on the ring (distance to the giant ≤ `1.4·r + b.r`, so it is circling, not still flying in). Orbiting a non-giant body does not count.
+- Modified `syncSysbar()` — each frame, finds the Skim button (`#sysacts [data-act="skim"]`) and sets `disabled = !orbitingGiant()`, with a title hint ("Skim this gas giant for fuel" / "Order a formation to orbit a gas giant first"). The button therefore unlocks live the moment a formation settles into orbit.
+- Modified `renderSysbar()` — activity buttons now carry `data-act="<id>"`; the Skim button starts disabled unless already orbiting a giant.
+- Modified `applyActivity('skim')` — re-checks `window.game.orbitingGiant()` and refuses with a message if not orbiting, so the gate holds even if the button is pressed while locked.
+
+### Decisions made
+
+- **Gate availability, keep the effect.** The request was that Skim be *possible* only from orbit; the effect is unchanged (whole-fleet refuel, +2 supplies, 2 days). Per-formation refuelling (only the orbiting formation tops off) is a plausible future refinement but was out of scope.
+- **"In orbit" means established, not merely ordered.** Having an orbit order queued while light-minutes away should not unlock Skim, so the predicate requires proximity to the ring (`≤ 1.4·r + b.r`), which cleanly separates "circling" from "approaching".
+- **Defence in depth.** The button is disabled *and* `applyActivity` re-checks, because the button is rebuilt on entry and toggled per-frame; a double-check costs nothing and keeps the rule from depending on UI state alone.
+- **Giants identified by `type:'giant'`.** `buildSystem` already tags gas giants this way (moons are `type:'moon'`), so no new body flag was needed.
+
+### Known issues / TODOs
+
+- Skim still refuels the whole fleet even though only one formation is at the giant. If per-formation fuel becomes a concern, restrict the top-off to formations currently orbiting a giant.
+- Mine (belt) and the other activities are not position-gated; only Skim was requested. Mining could get the same treatment (orbit/visit a belt) later if desired.
+
+### How to test
+
+Browser (`file://`): enter a system with a gas giant (`window.game.orbitingGiant()` is `false`, the Skim button is present but `disabled`). `window.game.campaignSys.onActivity('skim')` while not orbiting → refused with "Order a formation into orbit around a gas giant before skimming its fuel", fuel/day/supplies unchanged. Order a formation to `{type:'orbit', target:<giant index>}` and place it on the ring → `orbitingGiant()` becomes `true` and the button enables within a frame. Click Skim → fuel tops to full, +2 supplies, +2 days. Verified end-to-end in a real campaign (Riverland, 4 giants); orbiting a non-giant planet does not unlock it.
+
+---
+
+## Campaign Phase 15: Body picker follows the current system — 2026-12-25
+
+### What was built
+
+A bug fix. The Orbit/Slingshot **body** popup in the order bar listed the default sandbox solar system (Mercury, Venus, …) instead of the bodies of the system the fleet was actually in, so you could not reliably target the current system's gas giant — which the new Skim-from-orbit rule (Phase 14) depends on.
+
+**Game (`the-lost-fleet.html`):**
+- Modified `beginSystem()` — after `shapeSystem()` swaps in the system's own bodies, it now re-runs `mkOrders()` (which rebuilds the body picker from `sim.bodies`) and clears the cached popup option row (`#poprow`'s `dataset.pop`) so an already-opened picker refreshes for the new bodies.
+
+### Decisions made
+
+- **Root cause was call ordering.** `begin()` builds the order controls — including the body list, `pops('body', sim.bodies.map(...))` — from `sim.bodies`, but `beginSystem()` calls `shapeSystem()` to install the real system layout *after* `begin()` returns. So the picker captured the constructor's default `mkBodies()` sandbox set. Rebuilding the controls after the swap is the direct fix; reordering `begin`/`beginSystem` would have been more invasive.
+- **Clear the paint cache too.** `paintPop()` only rebuilds the option row when the open popup's id changes, so a picker opened in a previous system would otherwise show stale options even after `mkOrders()` reassigned the list. Clearing `#poprow`'s `dataset.pop` forces a rebuild on next open.
+- **The controls array reads the sync live.** The order-controls array calls `() => bodySync()` against the module-level `bodySync`, which `mkOrders()` reassigns — so re-running `mkOrders()` is enough; the array picks up the new closure without being rebuilt.
+
+### Known issues / TODOs
+
+- None specific to this fix. (Other activities' position-gating and per-formation fuel from Phase 14 remain the open items.)
+
+### How to test
+
+Browser (`file://`): enter a campaign system, select a formation, choose the **Orbit** (or **Sling**) manoeuvre to enable the body button, and open it — the list is this system's bodies (e.g. "Riverland IV" and its moons), not Mercury/Venus. Move to another system and open it again — it shows the new system's bodies with no leftovers from the previous one. Verified by reading the popup's option labels directly: Riverland's 21 bodies, then Farpoint's, `hasMercury:false`, no cross-system leftovers; console clean.
+
+---
+
+## Campaign Phase 16: Reliable (railed) orbits — 2026-12-25
+
+### What was built
+
+A bug fix / redesign. Ordering a formation to **Orbit** a planet made it hunt — speed and heading jittered and it never settled on a ring — worst around small, light worlds. The orbit is now dependable.
+
+**Game (`the-lost-fleet.html`):**
+- Rewrote the `orbit` branch of `Sim.steer()` as a two-phase manoeuvre:
+  - **Capture** (distance `> 1.8·r`): unchanged in spirit — brake inward on the main engine, already swinging the right way, so it arrives at the ring without overshooting.
+  - **Hold** (at the ring): **railed**. Each tick the formation's angle advances a fixed step and its velocity is set so the next step lands exactly on that ring point, centred on where the body will be next tick (`bodyAt(b, t+1)`). It walks the circle on rails, like the bodies themselves.
+- Ring speed `vt = min(chase, sqrt(b.gm + JETS·r), sqrt(b.gm + 0.75·JETS·r)·orbitMul)` — sized to what gravity plus the thrusters can actually hold (`v²/r ≤ b.gm/r + JETS`), scaled by the orbit-speed setting and capped at cruise.
+- Station-keeping draws a trickle of fuel (`min(correction, JETS)` per tick), never more than the thrusters would cost.
+
+### Decisions made
+
+- **Railed hold, not a velocity controller.** The old hold aimed at the physical orbit speed `sqrt(b.gm/r)`, which for a light world is so small the formation (arriving far faster) could never bleed down to it; the thruster-limited controller overshot and oscillated. A position-driven rail can't oscillate — it is defined by where the formation should *be*, not by a velocity error to chase. This matches the game's existing "bodies are never integrated, their position is computed from time" model, extended to a held formation.
+- **Bypass the thruster limiter for the hold correction.** `fly()` caps the per-tick velocity change at `JETS`, which is far too slow to track a ring from a standing start — that was why an earlier thrust-limited kinematic attempt settled ~40% too wide and still wobbled. The hold instead sets velocity directly (minus the gravity the step will add), so the rail is exact. Capture still uses `fly()` (real braking).
+- **Hold speed sized to be holdable.** Even though the hold is railed, `vt` is kept within `sqrt(b.gm + JETS·r)` so the motion stays physically plausible (a formation that could in principle hold that ring) rather than an arbitrary fast spin.
+- **Slingshot left alone.** Only Orbit was unreliable; the sling order is a separate branch and works.
+
+### Known issues / TODOs
+
+- The hold is kinematic, so it ignores a formation's incoming momentum at the capture→hold handoff (it snaps onto the ring velocity within a tick). Imperceptible under time compression, but it is not a physically integrated capture.
+- `orbitMul` (the orbit-speed setting) scales `vt` up to the holdable cap; beyond that it has no further effect.
+
+### How to test
+
+Node (unit): extract the first `<script>` block, build `new Sim('solo', …)`, park a formation ~2.2·r out from a body, order `{type:'orbit', target:i, r}`, step, and measure distance stability over ~1400 ticks. Expect the mean distance ≈ the ring and spread (max−min)/mean < ~1%, with real angular progress, for Mercury (tiny), Earth and Jupiter at close and wide rings.
+
+```bash
+node /tmp/.../orbit-test.js   # ALL OK: steady ring, no crash, real angular progress
+```
+
+Browser (`file://`): enter a system, order a formation to Orbit a planet — it brakes in and settles onto a clean, steady ring (no speed/heading jitter), verified by sampling distance-to-body (Riverland garden world, ring 60 → 60.0 ls, spread 0.1%, holding ~0.14c).
 
 ---
