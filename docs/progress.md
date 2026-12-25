@@ -28,6 +28,7 @@ system, up to v14 — is recorded in the change-history comment at the top of
 - [Campaign Phase 14: Skim requires orbiting a gas giant](#campaign-phase-14-skim-requires-orbiting-a-gas-giant--2026-12-25)
 - [Campaign Phase 15: Body picker follows the current system](#campaign-phase-15-body-picker-follows-the-current-system--2026-12-25)
 - [Campaign Phase 16: Reliable (railed) orbits](#campaign-phase-16-reliable-railed-orbits--2026-12-25)
+- [Campaign Phase 17: A continuous campaign clock](#campaign-phase-17-a-continuous-campaign-clock--2026-12-25)
 
 ---
 
@@ -568,5 +569,35 @@ node /tmp/.../orbit-test.js   # ALL OK: steady ring, no crash, real angular prog
 ```
 
 Browser (`file://`): enter a system, order a formation to Orbit a planet — it brakes in and settles onto a clean, steady ring (no speed/heading jitter), verified by sampling distance-to-body (Riverland garden world, ring 60 → 60.0 ls, spread 0.1%, holding ~0.14c).
+
+---
+
+## Campaign Phase 17: A continuous campaign clock — 2026-12-25
+
+### What was built
+
+The campaign date only advanced on jumps; time spent maneuvering inside a system never moved it, and the in-system clock reset to 0 on every entry — so time felt like it reset and didn't persist between systems or plays. The campaign now runs one continuous clock.
+
+**Game (`the-lost-fleet.html`):**
+- `camp.clock` — the campaign's running time in **seconds** (the sim's own unit; a day is `DAY = 86400`). Replaces the whole-day `camp.day` counter as the source of truth. `camp.day` is still written into the save as a human-readable derived value.
+- Helpers: `curSim()`, `unbanked()` (in-system seconds not yet folded in), `liveSecs()` (= `camp.clock` + unbanked), `bankTime()` (folds the in-system time elapsed so far into `camp.clock`, tracked by `lastBankT` so it is banked once, never twice), `fmtDay()` (→ "Day D, Hh").
+- `campReadout()`, the HUD Day field, and the win banner now derive from `liveSecs()`; `syncSysbar()` refreshes the sysbar readout each frame (via a new `getReadout` opt), so the date ticks up live as you maneuver.
+- `bankTime()` is called on leave (`backToMap`) and jump (`jumpTo`) before the sim is torn down; jumps and activities add their days as `camp.clock += n*DAY`. `enterSystem` resets `lastBankT = 0` for the fresh in-system session, so entering continues the clock rather than resetting it.
+- `save()` / `exportCampaign()` persist `liveSecs()` (so a mid-system save keeps the maneuver time) without disturbing the in-memory baseline. `setCampaign()` migrates an older save with no `clock` via `clock = (day||0)*DAY`.
+
+### Decisions made
+
+- **Seconds as the unit, 86400 per day.** The sim already counts in seconds (a light-second of distance = a second of time at c). Crossing a system at 0.1c is minutes-to-hours, i.e. a small fraction of a day, so maneuvering adds hours while jumps stay the dominant ~7-day costs — no rebalancing needed. Heavy time-compression lets the player deliberately fast-forward days, which is the point.
+- **Baseline + unbanked, banked once.** `camp.clock` holds time up to the start of the current in-system session; the live date adds `sim.t - lastBankT`. Banking folds that delta in and advances `lastBankT`, so re-banking (an activity then a jump, say) never double-counts. `Math.max(0, …)` guards the transient at a system handoff where a fresh `sim.t` (0) is below `lastBankT`.
+- **Save writes the live value, memory keeps the baseline.** `save()` serializes `liveSecs()` so reloading mid-maneuver keeps the time, but leaves `camp.clock` in memory as the baseline — avoiding a double-count on the next real bank.
+
+### Known issues / TODOs
+
+- Between an activity and leaving, maneuver time is only persisted on the next `save()` (activities and jumps/leaves all save), or on reload via the live-value save. There is no periodic autosave, so a crash (not a reload) mid-maneuver with no action taken could lose that session's seconds. A `beforeunload`/interval autosave is a cheap future add if needed.
+- `camp.day` remains in the save as a derived convenience; nothing reads it back (the clock is authoritative).
+
+### How to test
+
+Browser (`file://`): `Campaign.create(seed)` → clock 0. `Campaign.enter()`, advance `window.game.sim.t` (e.g. to 90000 = 25h), let a frame run → the sysbar reads "Day 1, 1h" live. `window.game.campaignSys.onLeave()` → `Campaign.state.clock` banks the elapsed (e.g. 43200 = 0.5 day). Re-enter and maneuver more → the date continues (no reset to 0); leave again → no double-count. `Campaign.save()` mid-system writes the live clock (reload keeps it). `Campaign.setCampaign({…, day:5})` with no `clock` migrates to `clock = 5*86400`. All verified, console clean.
 
 ---

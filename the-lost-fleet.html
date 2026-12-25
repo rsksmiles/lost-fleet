@@ -1,6 +1,18 @@
 <!DOCTYPE html>
 <!--
-The Lost Fleet — change history (newest first). Current version: 23.
+The Lost Fleet — change history (newest first). Current version: 24.
+
+A continuous campaign clock, 2026-12-25: time only moved on jumps before - maneuvering inside a system
+  never advanced the date, and the in-system clock restarted at 0 on every entry, so time felt like it
+  reset and never persisted. The campaign now keeps one running clock (camp.clock, in seconds - the sim's
+  own unit, where a day is 86400). The shown date is that clock plus however long the sim has run since
+  you entered, so it ticks up live as you manoeuvre (sysbar now refreshes each frame) and reads as days
+  and hours (Day 3, 14h). Entering a system continues the clock instead of resetting it; leaving or
+  jumping banks the in-system time into it (banked once, via lastBankT, so it is never double-counted);
+  jumps and port/skim/mine/repair add their days as before. The clock is saved with the campaign - a
+  mid-system save writes the live value, so a reload keeps the time even without leaving - and an older
+  save that only had a whole-day counter migrates to the clock on load. Verified: live tick, half-day
+  manoeuvres banked, re-entry continuing (not resetting), no double-count, and the day-to-clock migration.
 
 Orbits are reliable now, 2026-12-25: ordering a formation to Orbit a planet used to make it hunt - the
   speed and heading jittered and it never settled on a ring, worst around small, light worlds. Cause:
@@ -1567,6 +1579,7 @@ function orbitingGiant() {   // true when a player formation is established in o
 }
 function syncSysbar() {
   if (!campaignSys) return;
+  if (campaignSys.getReadout) { const si = $('sysinfo'); if (si) si.textContent = campaignSys.getReadout(); }   // the campaign date advances live as time passes in the system
   campaignSys.near = nearestJump();
   const o = draft.order, chosen = o && o.type === 'point' && o.gate != null ? campaignSys.jumps.find(x => x.id === o.gate) : null;
   campaignSys.pick = chosen || null;
@@ -2587,6 +2600,8 @@ $('sm-legend').innerHTML = '<b>Sides</b> &nbsp;<span style="color:' + C.own + '"
 function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 const CAMP_KEY = 'oldlight-campaign';
 const MISSMAX = { BB: 5, CA: 4, DD: 2 };   // full missile load by class
+const DAY = 86400;        // seconds (of light-travel time, the sim's unit) in one campaign day
+let lastBankT = 0;        // the sim clock value already folded into camp.clock, so in-system time is banked once, not twice
 // The roster is kept as named formations, so a formation wiped out in a system does not reappear
 // after a jump. Each ship: {cls, hull 0..1, missiles, fuel}. FORM0 matches the sim's default three.
 const FORM0 = [['Main body', 'BB BB CA CA CA DD DD DD DD DD'], ['Left wing', 'BB CA CA CA DD DD DD DD'], ['Right wing', 'BB CA CA CA DD DD DD DD']];
@@ -2613,7 +2628,15 @@ function fleetSpec() {   // [name, y, classlist, wear-by-class, fuel] per surviv
   });
 }
 function fleetHull(c) { const f = fleetShips(c); return f.length ? Math.round(100 * f.reduce((a, s) => a + s.hull, 0) / f.length) : 0; }
-function campReadout() { return camp ? 'Day ' + camp.day + ' \u00b7 Supplies ' + camp.supplies + '/8 \u00b7 Hull ' + fleetHull(camp) + '%' : ''; }
+// A single continuous campaign clock (camp.clock, seconds). camp.clock is the time banked up to the
+// start of the current in-system session; the live time adds whatever the sim has run since, so the
+// date advances while you manoeuvre and carries across systems and plays instead of resetting.
+function curSim() { return (window.game && window.game.campaignSys && window.game.sim) ? window.game.sim : null; }
+function unbanked() { const s = curSim(); return s ? Math.max(0, s.t - lastBankT) : 0; }   // in-system seconds not yet folded into camp.clock
+function liveSecs() { return (camp ? (camp.clock || 0) : 0) + unbanked(); }
+function bankTime() { const s = curSim(); if (camp && s) { camp.clock = (camp.clock || 0) + Math.max(0, s.t - lastBankT); lastBankT = s.t; } }   // fold the in-system time elapsed so far into the clock
+function fmtDay(secs) { const d = Math.floor(secs / DAY), h = Math.floor((secs % DAY) / 3600); return 'Day ' + d + (h ? ', ' + h + 'h' : ''); }
+function campReadout() { return camp ? fmtDay(liveSecs()) + ' \u00b7 Supplies ' + camp.supplies + '/8 \u00b7 Hull ' + fleetHull(camp) + '%' : ''; }
 // Carry the just-fought system's result into the roster. The live sim is the truth for both who
 // survived (losses stick: a formation reduced to nothing is gone for good) and in what condition
 // (wear sticks: each survivor keeps its post-battle hull and missiles, the formation its fuel).
@@ -2643,12 +2666,12 @@ function applyActivity(id) {   // mutate the campaign fleet/supplies, spend the 
   let note;
   if (id === 'skim') {
     if (window.game && window.game.orbitingGiant && !window.game.orbitingGiant()) return { note: 'Order a formation into orbit around a gas giant before skimming its fuel.', readout: campReadout() };
-    camp.day += 2; camp.supplies = Math.min(8, camp.supplies + 2); for (const s of fleetShips(camp)) s.fuel = 1; note = 'Skimmed a gas giant: fuel topped off, +2 supplies, 2 days.'; }
-  else if (id === 'mine') { camp.day += 3; camp.supplies = Math.min(8, camp.supplies + 1); note = 'Mined the belt: +1 supply, 3 days.'; }
-  else if (id === 'repair') { camp.day += 4; for (const s of fleetShips(camp)) if (s.hull < 0.70) s.hull = Math.min(0.70, s.hull + 0.15); note = 'Field repairs: +15% hull, up to 70%, 4 days.'; }
-  else if (id === 'port') { camp.day += 5; camp.supplies = 8; for (const s of fleetShips(camp)) { s.hull = 1; s.fuel = 1; s.missiles = MISSMAX[s.cls] || s.missiles; } note = 'Docked at port: full repair, missiles and supplies, 5 days.'; }
+    camp.clock += 2*DAY; camp.supplies = Math.min(8, camp.supplies + 2); for (const s of fleetShips(camp)) s.fuel = 1; note = 'Skimmed a gas giant: fuel topped off, +2 supplies, 2 days.'; }
+  else if (id === 'mine') { camp.clock += 3*DAY; camp.supplies = Math.min(8, camp.supplies + 1); note = 'Mined the belt: +1 supply, 3 days.'; }
+  else if (id === 'repair') { camp.clock += 4*DAY; for (const s of fleetShips(camp)) if (s.hull < 0.70) s.hull = Math.min(0.70, s.hull + 0.15); note = 'Field repairs: +15% hull, up to 70%, 4 days.'; }
+  else if (id === 'port') { camp.clock += 5*DAY; camp.supplies = 8; for (const s of fleetShips(camp)) { s.hull = 1; s.fuel = 1; s.missiles = MISSMAX[s.cls] || s.missiles; } note = 'Docked at port: full repair, missiles and supplies, 5 days.'; }
   else return null;
-  save(); setCampaign(camp);
+  bankTime(); save(); setCampaign(camp);   // fold in the time spent manoeuvring before this action, then persist
   return { note, readout: campReadout() };
 }
 function pickEndpoints(rng) {   // far-apart pair, either side, an 8-12 jump separation
@@ -2663,6 +2686,7 @@ function pickEndpoints(rng) {   // far-apart pair, either side, an 8-12 jump sep
 }
 function setCampaign(c) {
   camp = ensureFormations(c);
+  if (camp && camp.clock == null) camp.clock = (camp.day || 0) * DAY;   // migrate an older save (whole-day counter) to the continuous clock
   if (c) { route = c.visited.slice(); goalDist = jumpsFrom(c.goal); reach = new Set(adj.get(c.pos) || []); }
   else { route = []; goalDist = toHome; reach = new Set(); }
   hud(); draw();
@@ -2670,17 +2694,19 @@ function setCampaign(c) {
 function newCampaign(seed) {
   if (!MAP) return;
   const s = (seed >>> 0) || ((Math.random() * 2 ** 32) >>> 0), rng = mulberry32(s), ep = pickEndpoints(rng);
-  setCampaign({ version: 2, seed: s, day: 0, supplies: 6, pos: ep.start, startId: ep.start, goal: ep.goal, visited: [ep.start], formations: formations0() });
+  setCampaign({ version: 2, seed: s, clock: 0, supplies: 6, pos: ep.start, startId: ep.start, goal: ep.goal, visited: [ep.start], formations: formations0() });
   save(); openView(camp.pos);
 }
-function save() { if (!camp) return; try { localStorage.setItem(CAMP_KEY, JSON.stringify(camp)); } catch {} refreshButtons(); }
+function save() { if (!camp) return; const snap = { ...camp, clock: liveSecs() }; snap.day = Math.floor(snap.clock / DAY);   // persist the live clock (incl. time manoeuvring in the current system) without disturbing the in-memory baseline; keep a human-readable day in the file
+  try { localStorage.setItem(CAMP_KEY, JSON.stringify(snap)); } catch {} refreshButtons(); }
 function loadSaved() { try { const j = localStorage.getItem(CAMP_KEY); return j ? JSON.parse(j) : null; } catch { return null; } }
 function resume() { const c = loadSaved(); if (c && byId.has(c.pos)) { setCampaign(c); openView(c.pos); } }
 function openView(centerId) { show(); const s = centerId && byId.get(centerId); if (s) { cam.x = wx(s); cam.y = wy(s); cam.s = Math.max(cam.s, 1.25); } draw(); }
 function exportCampaign() {
   if (!camp) return;
-  const a = document.createElement('a'), url = URL.createObjectURL(new Blob([JSON.stringify(camp, null, 2)], { type: 'application/json' }));
-  a.href = url; a.download = 'lost-fleet-campaign-day' + camp.day + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 3000);
+  const snap = { ...camp, clock: liveSecs() }; snap.day = Math.floor(snap.clock / DAY);
+  const a = document.createElement('a'), url = URL.createObjectURL(new Blob([JSON.stringify(snap, null, 2)], { type: 'application/json' }));
+  a.href = url; a.download = 'lost-fleet-campaign-day' + snap.day + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 3000);
 }
 function importCampaign(file) {
   const r = new FileReader();
@@ -2697,11 +2723,11 @@ function hud() {
   const here = byId.get(camp.pos), goal = byId.get(camp.goal), jg = goalDist.get(camp.pos);
   if (en) en.hidden = !!camp.won;
   box.innerHTML = `<h3>Campaign</h3><dl>`
-    + `<dt>Day</dt><dd>${camp.day}</dd><dt>Supplies</dt><dd>${camp.supplies}/8</dd>`
+    + `<dt>Day</dt><dd>${fmtDay(liveSecs()).replace('Day ', '')}</dd><dt>Supplies</dt><dd>${camp.supplies}/8</dd>`
     + `<dt>System</dt><dd>${here ? here.name : camp.pos}</dd><dt>Home</dt><dd>${goal ? goal.name : camp.goal}</dd>`
     + `<dt>Jumps home</dt><dd>${jg == null ? '\u2013' : jg}</dd><dt>Fleet</dt><dd>${fleetShips(camp).length} ships, ${camp.formations.length} formation${camp.formations.length === 1 ? '' : 's'}</dd></dl>`
     + (camp.won
-      ? `<div class="hint" style="color:var(--sig)">\u2605 Home. Your fleet reached ${goal ? goal.name : camp.goal} in ${camp.day} days, ${camp.visited.length - 1} jumps. Start a new campaign to play again.</div>`
+      ? `<div class="hint" style="color:var(--sig)">\u2605 Home. Your fleet reached ${goal ? goal.name : camp.goal} in ${Math.floor(liveSecs() / DAY)} days, ${camp.visited.length - 1} jumps. Start a new campaign to play again.</div>`
       : `<div class="hint">Enter the system, fly to a jump point, and jump along a lit lane toward home.</div>`);
 }
 // wiring
@@ -2719,10 +2745,11 @@ function enterSystem(id, note) {
   const entryId = (camp.entryLane && neighbours.some(n => n.id === camp.entryLane)) ? camp.entryLane : null;
   window.game.beginSystem({ systemId: id, name: here.name, sys: here, neighbours, entryId, goalId: camp.goal, note,
     fleet: fleetSpec(),                             // spawn only the formations that are still alive
-    activities: activitiesFor(here), readout: campReadout(), onActivity: applyActivity,
+    activities: activitiesFor(here), readout: campReadout(), getReadout: () => campReadout(), onActivity: applyActivity,
     onJump: dest => jumpTo(dest), onLeave: backToMap });
+  lastBankT = 0;                                     // a fresh in-system session starts at sim time 0; nothing banked yet
 }
-function backToMap() { reconcileFormations(); if (window.game && window.game.leaveSystem) window.game.leaveSystem(); save(); setCampaign(camp); openView(camp.pos); }
+function backToMap() { reconcileFormations(); bankTime(); if (window.game && window.game.leaveSystem) window.game.leaveSystem(); save(); setCampaign(camp); openView(camp.pos); }
 // Phase 5 — jump out of the current system to a lane neighbour
 function jumpTo(dest) {
   if (!camp || !(adj.get(camp.pos) || []).includes(dest)) { backToMap(); return; }
@@ -2731,7 +2758,7 @@ function jumpTo(dest) {
   let note;
   if (camp.supplies > 0) { camp.supplies--; note = 'Jumped to ' + name + '. ' + days + ' days. Supplies ' + camp.supplies + '/8.'; }
   else { for (const s of fleetShips(camp)) s.hull = Math.max(0, s.hull - 0.1); note = 'Jumped to ' + name + ' on empty tanks: ' + days + ' days, every ship -10% hull.'; }   // hull is a 0..1 fraction
-  camp.day += days; camp.entryLane = from; camp.pos = dest;
+  bankTime(); camp.clock += days * DAY; camp.entryLane = from; camp.pos = dest;   // fold in the time spent in the system just left, then add the jump's days
   if (!camp.visited.includes(dest)) camp.visited.push(dest);
   if (dest === camp.goal) camp.won = true;            // reached home - end the run (win/replay polish is Step 7)
   save(); setCampaign(camp);                          // hud() (inside) now sees camp.won; the map shows the fleet at the new system
