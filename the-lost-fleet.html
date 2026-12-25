@@ -1,6 +1,18 @@
 <!DOCTYPE html>
 <!--
-The Lost Fleet — change history (newest first). Current version: 25.
+The Lost Fleet — change history (newest first). Current version: 26.
+
+Assemble routes to the gate instead of scattering, 2026-12-25: ordering the fleet to a jump-off used to send
+  formations wandering off - the main body the wrong way entirely, a wing overshooting past the gate - and
+  often they never settled on it at all. The point+hold steering could only slow or turn on the thrusters
+  (JETS, ~1/7 of the main engine), and fly() only ever applies the small correction it needs, so the weak cap
+  bit only when a BIG correction was due - exactly the case here. A formation cruising at 0.12-0.17c told to
+  reverse coasted up to ~v^2/2JETS (~100 ls) the wrong way before the jets could turn it. The hold branch now,
+  when it is far out AND carrying real way in the wrong direction, points the bow at the target and drives
+  there on the MAIN engine (a normal course arc) to swing the whole velocity round in one turn, then hands
+  back to the gentle thruster hold for the final approach and station-keeping. Verified: fleets converge on
+  the gate (incl. the Sun directly between), wrong-way drift down from ~100 ls to <=10 ls, and the destination
+  hold is still dead steady (no bow flip-flop, zero residual speed). Orbit/course/non-hold waypoints untouched.
 
 Autosave on close, 2026-12-25: closing or reloading the page mid-play now saves the campaign first
   (beforeunload and pagehide both fire the saver), so the live clock and any in-system manoeuvring time
@@ -1144,11 +1156,16 @@ class Sim {
         let vt = Math.min(g.speed, Math.sqrt(2*JETS*.8*d), d*.012);   // target speed falls off near the point, so it slows smoothly to rest instead of overshooting and hunting
         vt = Math.max(vt, this.wellFloor(g));   // keep hyperbolic way on while passing a well (gates sit far from any star, so this never blocks the final stop)
         let w = det.atan2(dy,dx); if (d > 6) w = this.dodge(g, w, Math.max(vt,.02));
-        const dvx = det.cos(w)*vt-c.vx, dvy = det.sin(w)*vt-c.vy;
-        this.fly(g, dvx, dvy, (dvx*g.vx+dvy*g.vy) < 0 || d < 20);   // brake and hold on the thrusters (no bow flip); only the long cruise in uses the main engine
-        return;
+        // Far out and carrying real way the wrong direction? Point the bow at the target and drive there on
+        // the MAIN engine (a normal course arc), which turns the whole velocity round in a single turn. The
+        // thruster-only hold below can only null a big error at JETS - so a formation ordered to a far gate
+        // while cruising the wrong way would coast up to ~v^2/2JETS (~100 ls at cruise) past before the jets
+        // bite, which is what sent assembled fleets wandering off instead of converging on the jump-off.
+        const toward = c.vx*det.cos(w) + c.vy*det.sin(w);   // our current way projected at the target
+        if (d > 40 && toward < vt*.8) { want = w; speed = vt; }   // misaligned: fall through to the main-engine course path
+        else { const dvx = det.cos(w)*vt-c.vx, dvy = det.sin(w)*vt-c.vy; this.fly(g, dvx, dvy, true); return; }   // cruise/settle on the thrusters (no bow flip)
       }
-      if (d < 35) g.order = {type:'course', h:g.h}; else want = det.atan2(dy,dx);
+      else if (d < 35) g.order = {type:'course', h:g.h}; else want = det.atan2(dy,dx);   // non-hold waypoint; the hold branch above has already set want/speed when it cruises in on the main engine
     } else if (o.type === 'join') {
       const e = this.groups[o.target], p = this.see(e, g.x, g.y);
       if (!this.alive(e, p.t)) g.order = {type:'course', h:g.h};

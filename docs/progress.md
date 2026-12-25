@@ -30,6 +30,7 @@ system, up to v14 — is recorded in the change-history comment at the top of
 - [Campaign Phase 16: Reliable (railed) orbits](#campaign-phase-16-reliable-railed-orbits--2026-12-25)
 - [Campaign Phase 17: A continuous campaign clock](#campaign-phase-17-a-continuous-campaign-clock--2026-12-25)
 - [Campaign Phase 18: Autosave on close](#campaign-phase-18-autosave-on-close--2026-12-25)
+- [Campaign Phase 19: Assemble routes to the gate](#campaign-phase-19-assemble-routes-to-the-gate--2026-12-25)
 
 ---
 
@@ -624,5 +625,45 @@ Closes the last persistence gap left by Phase 17: time spent maneuvering was onl
 ### How to test
 
 Browser (`file://`): `Campaign.create(seed)` → `Campaign.enter()`, advance `window.game.sim.t` (e.g. to 108000 = 1.25 days) without any activity/jump, then `dispatchEvent(new Event('pagehide'))` (or `'beforeunload'`) → the saved `oldlight-campaign.clock` now reflects the maneuvering time (1.25 days), while `Campaign.state.clock` (the in-memory baseline) stays unchanged. Verified for both events; console clean.
+
+---
+
+## Campaign Phase 19: Assemble routes to the gate — 2026-12-25
+
+### What was built
+
+Fixes a real routing bug: ordering the fleet to assemble at a jump-off (or clicking a gate with formations selected) sent formations wandering off — the main body the wrong way entirely, a wing overshooting past the gate — and, depending on the geometry, they often never settled on the gate at all.
+
+**Game (`the-lost-fleet.html`):**
+- Reworked the `point` + `hold` branch of `Sim.steer()` (the order `assemble()` and a gate click issue). The hold used to slow or turn **only on the thrusters** (`JETS`, ~1/7 of the main engine). Because `fly()` only applies the small per-tick correction it needs, the weak thruster cap bit only when a *large* correction was due — which is exactly a formation told to reverse cruise-speed momentum: it coasted up to ~`v²/2·JETS` (≈100 ls at cruise) the wrong way before the jets could turn it.
+- New behaviour: when the formation is far out (`d > 40`) **and** its current way projected at the target is below `0.8·vt` (badly misaligned), it now sets `want`/`speed` and falls through to the common **main-engine** course path — pointing the bow at the target and driving there, swinging the whole velocity round in a single turn. Once it is roughly tracking toward the target it hands back to the gentle thruster hold for the final approach and station-keeping.
+- Guarded the non-hold waypoint line (`else if (d < 35) …`) so the hold branch's `want`/`speed` are not overwritten when it cruises in on the main engine.
+
+### Decisions made
+
+- **Main engine only for the big correction, thrusters for the settle.** The thruster-only hold was a deliberate anti-flip-flop choice (bow stays forward, no 180° brake-flip at the destination). Rather than throw that away, the main engine is engaged *only* while far out and badly misaligned — the exact case the jets can't handle — so the steady approach and the dead-stop hold are unchanged and still never flip-flop.
+- **`0.8·vt` misalignment gate.** Projecting current velocity on the target direction and comparing to `0.8·vt` catches "moving the wrong way / sideways / much too slow toward the target" in one scalar. Above it, the formation is already tracking, so the gentle thruster path takes over — no chattering of substance, since one main-engine tick lifts a misaligned formation back over the threshold.
+- Orbit, plain course, and non-hold waypoints are untouched by design; only the hold branch changed.
+
+### Known issues / TODOs
+
+- Formations routing around the Sun can still clip a little inside the star's *berth* (not the star itself) on a tight arc — pre-existing `dodge()`/`wellFloor()` behaviour, no wrecks, unchanged by this fix.
+- The misalignment path uses the formation's cruise `speed`; a formation with almost no fuel still turns slowly (physics, not a steering bug).
+
+### How to test
+
+Browser (`file://`), with a throwaway campaign (back up `localStorage['oldlight-campaign']` first — a `Campaign.create()` overwrites it):
+
+```js
+Campaign.create(); const id = Campaign.state.startId;
+Campaign.enter(id);                 // wait a couple of animation frames for the sim to build
+const g = window.game, sim = g.sim; g.setRate(0);
+const sun = sim.bodies.find(b => b.type === 'star');
+const gate = g.campaignSys.jumps[0];
+// put the 3 formations on the FAR side of the Sun from the gate, flying AWAY from it, at 0.12–0.17c
+// then: g.assemble(gate.x, gate.y);  and step sim.step() ~16000  times.
+```
+
+Expected (verified): all three converge on the gate (incl. the Sun directly between fleet and gate), max wrong-way drift ≤ 10 ls (was ~100 ls / outright stalls), none wreck on the Sun; and a formation parked next to a gate at rest holds station within ~0.3 ls with **zero** bow-reversals and zero residual speed. Node: `node orbit-test.js` still reports exact ring radii (orbit unaffected); all four `<script>` blocks parse (4/4). Console clean.
 
 ---
