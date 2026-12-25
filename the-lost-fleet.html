@@ -1,6 +1,20 @@
 <!DOCTYPE html>
 <!--
-The Lost Fleet — change history (newest first). Current version: 19.
+The Lost Fleet — change history (newest first). Current version: 20.
+
+Battle wear carries over, 2026-12-25: the other half of "losses stick". Previously a system's survivors
+  came back for the next fight full-hulled, rearmed and refuelled - only the dead stayed dead. Now a
+  survivor keeps its condition: its post-battle hull and missiles, and its formation's remaining fuel,
+  are written back into the campaign roster on leave/jump (reconcileFormations, from playerSurvivors),
+  and the next system spawns each ship AT that condition (fleetSpec carries a per-class {hull, missiles}
+  queue and a fuel fraction; the Sim constructor's new applyWear() stamps them onto the freshly spawned
+  ships and rewrites the t=0 staff picture). So damage accumulates across systems, and Field repairs
+  (+15% hull), Skim (fuel) and Dock-at-port (full) now genuinely matter between battles. A fresh
+  campaign and a migrated v1 save both start full, so there is no change until the first fight.
+
+Battle wear note: fuel is now consumed in-system and carried out, where before every entry refilled
+  the tank. A fleet can arrive low and need a gas giant (Skim) or port before long manoeuvres; jumping
+  itself still costs supplies, not fuel, so a dry fleet is never stranded - it can always jump on.
 
 Gravity routing and losses that stick, 2026-12-25: two campaign fixes.
   (1) A formation could be drawn into the Sun. The navigator's keep-clear berth was sized by a
@@ -696,7 +710,7 @@ class Sim {
     const y0 = (this.rnd()-.5)*700;
     // the player's formations: a custom roster (the campaign's surviving formations) if one is given, else the default three
     const mine = (solo && fleet && fleet.length) ? fleet : [['Main body',0,main],['Left wing',-110,wing],['Right wing',110,wing]];
-    mine.forEach(([n,y,l]) => this.add(0,n,-this.R.x0-(y?0:40),y,0,l));
+    mine.forEach(([n,y,l,wear,fuel]) => { const g = this.add(0,n,-this.R.x0-(y?0:40),y,0,l); if (wear) this.applyWear(g,wear,fuel); });
     if (!solo) [['Alpha',0,main+(hard?' BB CA DD DD':'')],['Bravo',-110,wing+(hard?' CA DD DD':'')],['Charlie',110,wing+(hard?' CA DD DD':'')]]
       .forEach(([n,y,l]) => this.add(1,n,this.R.x0+(y?0:40),y0+y,Math.PI,l));
     this.value0 = [0,1].map(s => this.sum(s, () => this.t));
@@ -712,7 +726,18 @@ class Sim {
       ext:false, extAt:-1e4, struck:1e12, flee:false, shapes:[{t:-1e9,s:'globe'}], hist:[]};
     g.ships = list.split(' ').sort((a,b) => CLASSES[b].val-CLASSES[a].val).map((k,i) => ({id:++this.ids, g, k, c:CLASSES[k], slot:i,
       hull:CLASSES[k].hull, sh:FACING.map(f => f*CLASSES[k].sh), joined:-1e9, left:Infinity, dead:Infinity, miss:CLASSES[k].miss, grape:5, cl:0, cg:0, cn:0, cm:0}));
-    this.groups.push(g); this.record(g);
+    this.groups.push(g); this.record(g); return g;
+  }
+  // Apply a formation's carried-over condition (the campaign's roster -> its freshly spawned ships):
+  // per class, the next queued {h: hull fraction, m: missiles} onto each ship, and the formation's
+  // fuel fraction onto the group. Rewrites the t=0 snapshot so the staff's first picture is truthful.
+  applyWear(g, w, fuel) {
+    const q = {}; for (const k in w) q[k] = w[k].slice();
+    for (const s of g.ships) { const d = q[s.k] && q[s.k].shift(); if (!d) continue;
+      s.hull = Math.max(.5, Math.min(s.c.hull, d.h * s.c.hull));
+      s.miss = Math.max(0, Math.min(s.c.miss, Math.round(d.m))); }
+    if (fuel != null) g.fuel = Math.max(0, Math.min(this.R.fuel, fuel * this.R.fuel));
+    g.hist.pop(); this.record(g);
   }
   // The heavenly bodies (rule set 3): the Sun, the eight planets and their major moons,
   // on circular orbits. Distances and radii are compressed to a playable layout, not to
@@ -2269,9 +2294,15 @@ $('mine').hidden = !lastTape(); advise(); begin('even'); $('review').hidden = fa
 $('newton').onclick = () => $('newton').setAttribute('aria-pressed', $('newton').getAttribute('aria-pressed') !== 'true');
 new ResizeObserver(([e]) => document.body.style.setProperty('--hh', e.target.offsetHeight+'px')).observe($('hdr'));
 for (const [b,cls] of [['pl','openL'],['pr','openR']]) $(b).onclick = () => $(b).setAttribute('aria-pressed', document.body.classList.toggle(cls));
-// The player's formations as they stand in the live sim: each surviving group with its alive ships' classes.
-// The campaign uses this to carry losses across a jump (a formation wiped out does not come back).
-function playerSurvivors() { return sim ? sim.groups.filter(g => !g.side).map(g => ({ name:g.name, ships:g.ships.filter(s => s.joined <= sim.t && s.dead > sim.t).map(s => s.k) })) : null; }
+// The player's formations as they stand in the live sim: each surviving group with its alive ships and
+// their post-battle condition. The campaign uses this to carry losses AND wear (hull, missiles, fuel)
+// across a jump - a formation wiped out does not come back, and the survivors keep their damage.
+function playerSurvivors() {   // each live player formation's surviving ships, with their post-battle condition (hull 0..1, missiles), and the formation's fuel 0..1
+  if (!sim) return null;
+  const maxf = sim.R.fuel || 1;
+  return sim.groups.filter(g => !g.side).map(g => ({ name:g.name, fuel: Math.max(0, Math.min(1, g.fuel / maxf)),
+    ships: g.ships.filter(s => s.joined <= sim.t && s.dead > sim.t).map(s => ({ cls:s.k, hull: Math.max(0, Math.min(1, s.hull / s.c.hull)), missiles: Math.max(0, Math.round(s.miss)) })) }));
+}
 window.game = {get sim(){return sim}, get seen(){return seen}, get myIds(){return myIds}, setRate, beginSystem, leaveSystem, assemble, playerSurvivors, get campaignSys(){return campaignSys}};
 const sj = $('sysjump'); if (sj) sj.onclick = () => { if (campaignSys && campaignSys.near && campaignSys.onJump) campaignSys.onJump(campaignSys.near.id); };
 const smb = $('sysmap'); if (smb) smb.onclick = () => {   // the map opens as a floating overlay ON the live system; it no longer leaves it
@@ -2514,30 +2545,30 @@ function ensureFormations(c) {   // migrate a v1 save (a flat c.fleet) into name
   c.formations = forms.filter(f => f.ships.length); delete c.fleet;
   return c;
 }
-function fleetSpec() {   // [name, y, classlist] per surviving formation, for the sim to spawn (full-hulled; losses stick, damage does not yet carry)
-  return camp && camp.formations ? camp.formations.map((f, i) => [f.name, FORM_Y[i] != null ? FORM_Y[i] : i * 110, f.ships.map(s => s.cls).join(' ')]) : null;
+function fleetSpec() {   // [name, y, classlist, wear-by-class, fuel] per surviving formation, so the sim spawns each ship at its carried-over condition
+  if (!camp || !camp.formations) return null;
+  return camp.formations.map((f, i) => {
+    const wear = {}; for (const s of f.ships) (wear[s.cls] || (wear[s.cls] = [])).push({ h: s.hull != null ? s.hull : 1, m: s.missiles != null ? s.missiles : (MISSMAX[s.cls] || 0) });
+    const fuel = f.ships.length ? f.ships.reduce((a, s) => a + (s.fuel != null ? s.fuel : 1), 0) / f.ships.length : 1;
+    return [f.name, FORM_Y[i] != null ? FORM_Y[i] : i * 110, f.ships.map(s => s.cls).join(' '), wear, fuel];
+  });
 }
 function fleetHull(c) { const f = fleetShips(c); return f.length ? Math.round(100 * f.reduce((a, s) => a + s.hull, 0) / f.length) : 0; }
 function campReadout() { return camp ? 'Day ' + camp.day + ' \u00b7 Supplies ' + camp.supplies + '/8 \u00b7 Hull ' + fleetHull(camp) + '%' : ''; }
-// Carry the just-fought system's result into the roster: keep, per formation and class, only as
-// many of its ships as survived; a formation reduced to nothing is gone for good. Damage taken in
-// the battle is not written back (that is the deferred full sync) - only the losses stick.
+// Carry the just-fought system's result into the roster. The live sim is the truth for both who
+// survived (losses stick: a formation reduced to nothing is gone for good) and in what condition
+// (wear sticks: each survivor keeps its post-battle hull and missiles, the formation its fuel).
 function reconcileFormations() {
   const surv = window.game && window.game.playerSurvivors && window.game.playerSurvivors();
   if (!camp || !camp.formations || !surv) return;
   const byName = new Map(surv.filter(f => f.ships.length).map(f => [f.name, f]));
+  const mk = sg => ({ name: sg.name, ships: sg.ships.map(s => ({ cls: s.cls, hull: s.hull, missiles: s.missiles, fuel: sg.fuel != null ? sg.fuel : 1 })) });
   const next = [];
   for (const f of camp.formations) {
     const sg = byName.get(f.name); if (!sg) continue;   // this formation was wiped out: it does not return
-    byName.delete(f.name);
-    const want = {}; for (const cls of sg.ships) want[cls] = (want[cls] || 0) + 1;
-    const byCls = {}; for (const s of f.ships) (byCls[s.cls] || (byCls[s.cls] = [])).push(s);
-    const keep = [];
-    for (const cls in byCls) { byCls[cls].sort((a, b) => b.hull - a.hull);   // the healthiest of a class survive
-      for (let i = 0; i < Math.min(byCls[cls].length, want[cls] || 0); i++) keep.push(byCls[cls][i]); }
-    if (keep.length) next.push({ name: f.name, ships: keep });
+    byName.delete(f.name); next.push(mk(sg));
   }
-  for (const sg of byName.values()) next.push({ name: sg.name, ships: sg.ships.map(ship0) });   // a formation born from a split: carry it in fresh
+  for (const sg of byName.values()) next.push(mk(sg));   // a formation born from an in-system split: carry it in with its condition
   camp.formations = next;
 }
 function activitiesFor(sys) {   // the day-cost actions a system offers (campaign.md step 3; raiding an enemy port is a battle, deferred)

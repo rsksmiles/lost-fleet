@@ -24,6 +24,7 @@ system, up to v14 — is recorded in the change-history comment at the top of
 - [Campaign Phase 10: Planets from above + spin](#campaign-phase-10-planets-from-above--spin--2026-12-25)
 - [Campaign Phase 11: Star map as a floating window](#campaign-phase-11-star-map-as-a-floating-window--2026-12-25)
 - [Campaign Phase 12: Gravity routing + losses that stick](#campaign-phase-12-gravity-routing--losses-that-stick--2026-12-25)
+- [Campaign Phase 13: Battle wear carries over](#campaign-phase-13-battle-wear-carries-over--2026-12-25)
 
 ---
 
@@ -433,5 +434,44 @@ Browser (Sun capture, `file://`): drive the real campaign — `window.game.assem
 The remaining edge: a full-system sweep (5 speeds × 7 bearings) clears 34/35; the lone failure is a 0.03c formation clipping Jupiter's moon cluster — see Known issues.
 
 Browser (losses stick, `file://`): New campaign → **Enter system** → confirm 3 formations. In the console, mark every ship of one group dead (`window.game.sim` → a side-0 group → `s.dead = sim.t`). Leave via the map (**Back to system**/`onLeave`) → `window.Campaign.state.formations` has dropped that formation. **Enter** the next system → `window.game.playerSurvivors()` shows only the survivors; the dead group does not reappear. Migration: an old `version:1` save with a flat `fleet` resumes into three named formations (26 → 10/8/8) with no flat `fleet` left.
+
+---
+
+## Campaign Phase 13: Battle wear carries over — 2026-12-25
+
+### What was built
+
+The second half of "losses stick" (Phase 12 carried only the losses). A system's survivors used to return for the next fight full-hulled, rearmed and refuelled; now each survivor keeps its post-battle condition, and the next system spawns it that way.
+
+**Game (`the-lost-fleet.html`):**
+- `Sim.applyWear(g, w, fuel)` — new method. Given a per-class queue of `{h: hull fraction, m: missiles}` and a fuel fraction, it stamps each freshly spawned ship's `hull`/`miss` and the group's `fuel`, then pops the full-condition t=0 history snapshot and re-records, so the staff's first picture of the formation is truthful.
+- Modified `Sim.add(...)` — now returns the group `g` (so the constructor can wear it).
+- Modified the constructor's player spawn — each fleet entry is now `[name, y, classlist, wear, fuel]`; when `wear` is present it calls `applyWear`. Default spawn (no fleet / no wear) is unchanged and full.
+- Modified `playerSurvivors()` — each surviving ship now reports `{cls, hull (0..1), missiles}` and each formation reports its `fuel` (0..1), instead of just class strings.
+- Modified `fleetSpec()` — builds, per formation, a per-class `{h, m}` wear queue and an average `fuel` fraction, appended to the spawn tuple. Falls back to full for any ship missing a field (old saves).
+- Modified `reconcileFormations()` — the live sim is now the single source of truth for survivors *and* their condition: each surviving formation is rebuilt from `playerSurvivors()` (hull, missiles, fuel), dropping the old "keep the healthiest existing roster objects" heuristic, which Phase 12 only needed because the sim didn't track pre-battle hull.
+
+### Decisions made
+
+- **The sim is the source of truth, both directions.** Rather than reconcile the roster against itself, the condition round-trips through the sim: roster → `fleetSpec` → `applyWear` on spawn → battle → `playerSurvivors` → `reconcileFormations` → roster. This makes accumulation across many systems automatic and removes the Phase 12 healthiest-survive heuristic.
+- **Spawn damaged, not just record damaged.** The chosen option was explicitly "ships currently respawn full-hulled" as the thing to fix — so damage had to flow *into* the next battle, not only show in the HUD. `applyWear` stamps the spawned ships so a battered fleet fights battered.
+- **Fuel is per-group in the sim, per-ship in the roster.** The sim tracks one `g.fuel` per formation; the roster stores a `fuel` fraction on every ship. `fleetSpec` averages the formation's ships to one group fuel; `reconcile` writes the one group fuel back onto every ship. In practice they stay uniform (repairs/skim/port set them equally).
+- **Alignment by class queue, not by ship identity.** Ships of a class are interchangeable, so `applyWear` consumes a per-class FIFO queue rather than trying to match individual ship ids through the sim's value-sort.
+
+### Known issues / TODOs
+
+- Fuel is now **consumed in-system and carried out**, where before every entry refilled the tank. A fleet can arrive low and need a gas giant (Skim) or an A/B port before long manoeuvres. This is intended (it gives Skim a purpose) but is a balance lever worth watching — jumping itself still costs supplies, not fuel, so a dry fleet is never hard-stranded.
+- Shields are not carried over (they regenerate in-battle anyway, so there is nothing meaningful to persist).
+- The in-system split/merge rename issue from Phase 12 is unchanged: a renamed group is carried in with its *current* sim condition (now correct for hull/ammo/fuel) but under its new name.
+
+### How to test
+
+Node (unit, `applyWear`): extract the first `<script>` block, build `new Sim('solo', 1, {skill:.65}, 3, fleet)` with a fleet spec carrying `{h, m}` wear and a fuel fraction, and assert each ship's `hull`/`miss` and the group's `fuel` match, the t=0 snapshot is rewritten (one hist entry, averaged hull), and a no-wear spawn is full.
+
+```bash
+node /tmp/.../wear-test.js   # ALL PASS
+```
+
+Browser (full loop, `file://`): `Campaign.create(seed)` → `Campaign.enter()` → in `window.game.sim` damage some side-0 ships (`s.hull`, `s.miss`), kill a few (`s.dead = sim.t`), wipe one formation entirely, burn a group's `g.fuel`. `window.game.campaignSys.onLeave()` → `Campaign.state.formations` shows the survivors with their reduced hull/missiles and the formation's fuel, and the wiped formation is gone. `Campaign.enter()` again → `window.game.sim` spawns each ship **at that damaged condition** (not full). Verified: Main body 10→7 (BB 50%/2 missiles, fuel 0.4), Left wing wiped → absent, Right wing CA at 30%/fuel 0.9; console clean.
 
 ---
