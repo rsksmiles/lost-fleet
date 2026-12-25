@@ -29,6 +29,7 @@ system, up to v14 — is recorded in the change-history comment at the top of
 - [Campaign Phase 15: Body picker follows the current system](#campaign-phase-15-body-picker-follows-the-current-system--2026-12-25)
 - [Campaign Phase 16: Reliable (railed) orbits](#campaign-phase-16-reliable-railed-orbits--2026-12-25)
 - [Campaign Phase 17: A continuous campaign clock](#campaign-phase-17-a-continuous-campaign-clock--2026-12-25)
+- [Campaign Phase 18: Autosave on close](#campaign-phase-18-autosave-on-close--2026-12-25)
 
 ---
 
@@ -599,5 +600,29 @@ The campaign date only advanced on jumps; time spent maneuvering inside a system
 ### How to test
 
 Browser (`file://`): `Campaign.create(seed)` → clock 0. `Campaign.enter()`, advance `window.game.sim.t` (e.g. to 90000 = 25h), let a frame run → the sysbar reads "Day 1, 1h" live. `window.game.campaignSys.onLeave()` → `Campaign.state.clock` banks the elapsed (e.g. 43200 = 0.5 day). Re-enter and maneuver more → the date continues (no reset to 0); leave again → no double-count. `Campaign.save()` mid-system writes the live clock (reload keeps it). `Campaign.setCampaign({…, day:5})` with no `clock` migrates to `clock = 5*86400`. All verified, console clean.
+
+---
+
+## Campaign Phase 18: Autosave on close — 2026-12-25
+
+### What was built
+
+Closes the last persistence gap left by Phase 17: time spent maneuvering was only saved on an action (activity/jump/leave), so a close or reload mid-maneuver with nothing done could lose that session's seconds.
+
+**Game (`the-lost-fleet.html`):**
+- Registered an `autosave` handler on both `beforeunload` and `pagehide` that calls `save()` when a campaign is active. Because `save()` persists `liveSecs()` (clock + un-banked in-system time) without mutating the in-memory baseline, the live date is kept and nothing is double-counted.
+
+### Decisions made
+
+- **Both `beforeunload` and `pagehide`.** `beforeunload` can be skipped (bfcache, some mobile paths), so `pagehide` is registered too; both call the same lightweight saver. For a `file://` desktop game either is usually enough, but registering both is free insurance.
+- **Reuse `save()`, don't bank.** The handler does not call `bankTime()` — it just lets `save()` serialize the live value. Banking on unload could corrupt the baseline if the unload is cancelled; a plain save is idempotent and safe.
+
+### Known issues / TODOs
+
+- Still no periodic interval autosave; the unload handlers cover close/reload, which is the realistic loss case. An interval save is a trivial future add if a hard crash (no unload event) ever proves a problem.
+
+### How to test
+
+Browser (`file://`): `Campaign.create(seed)` → `Campaign.enter()`, advance `window.game.sim.t` (e.g. to 108000 = 1.25 days) without any activity/jump, then `dispatchEvent(new Event('pagehide'))` (or `'beforeunload'`) → the saved `oldlight-campaign.clock` now reflects the maneuvering time (1.25 days), while `Campaign.state.clock` (the in-memory baseline) stays unchanged. Verified for both events; console clean.
 
 ---

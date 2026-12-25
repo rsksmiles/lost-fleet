@@ -1,6 +1,11 @@
 <!DOCTYPE html>
 <!--
-The Lost Fleet — change history (newest first). Current version: 24.
+The Lost Fleet — change history (newest first). Current version: 25.
+
+Autosave on close, 2026-12-25: closing or reloading the page mid-play now saves the campaign first
+  (beforeunload and pagehide both fire the saver), so the live clock and any in-system manoeuvring time
+  are kept even if you never leave the system or take an action - closing the last gap in persistence
+  from the continuous-clock change. save() writes the live value, so the in-memory baseline is untouched.
 
 A continuous campaign clock, 2026-12-25: time only moved on jumps before - maneuvering inside a system
   never advanced the date, and the in-system clock restarted at 0 on every entry, so time felt like it
@@ -2766,6 +2771,10 @@ function jumpTo(dest) {
   enterSystem(dest, note);                            // continuous traversal: drop straight into the new system at the entry gate
 }
 const eb = $('sm-enter'); if (eb) eb.onclick = () => { if (inSystem()) hide(); else enterSystem(); };   // return to the live system, or enter it from the title card
+// Persist the campaign (save() writes the live clock, so in-system manoeuvring time is kept) when the
+// page is closed or reloaded mid-play - pagehide as well as beforeunload, since beforeunload can be skipped.
+const autosave = () => { if (camp) save(); };
+addEventListener('beforeunload', autosave); addEventListener('pagehide', autosave);
 refreshButtons();
 
 window.StarMap = { show, hide, openOver, draw, setRoute: ids => { route = ids || []; draw(); }, select: id => showInfo(byId.get(id)), MAP, toHome };
