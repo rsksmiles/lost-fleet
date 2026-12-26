@@ -1,6 +1,14 @@
 <!DOCTYPE html>
 <!--
-The Lost Fleet — change history (newest first). Current version: 29.
+The Lost Fleet — change history (newest first). Current version: 30.
+
+Leaner end-of-battle card and a Quick duel, 2026-12-26: when a battle ends the card now shows only the two
+  exits that make sense - Back to the map (carry on, or look at the final light) and a new Main menu button -
+  on one bottom row, instead of dumping New campaign / Resume / Browse map over the result. Win, loss and draw
+  all read the same way; Main menu opens the full menu, where those campaign options still live. Also a new
+  Quick duel button on the start card: your full fleet against a single enemy group, a fast battle for trying
+  the end-of-battle screens. The "Enemy fleet sighted" line no longer assumes the first enemy is formation
+  three, so it is right for any fleet size.
 
 Clearer map lanes and body labels, 2026-12-25: two readability tweaks. (1) The star-map jump lanes were
   thin (1 px) and faint; they are now a touch thicker (1.6 px) and lighter - solid jumps rgba(152,180,200,.42)
@@ -527,7 +535,8 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor
 #card h2,#helpcard h2{font-size:32px;line-height:1.05;margin:0 0 10px}
 #card p,#helpcard p{margin:0 0 10px}#card ul,#helpcard ul{margin:0 0 14px;padding-left:20px}
 #card .row,#helpcard .row{gap:8px}#advlabel,#replabel{font-weight:600;margin:0 0 4px!important}#card #replabel{margin-top:16px!important}#admiral{margin-bottom:8px}#advice{min-height:3em;color:var(--dim)}#card .go,#helpcard .go{border-color:var(--own);color:var(--own);font-weight:600}#card .go:hover,#helpcard .go:hover{background:rgba(127,215,255,.15)}
-#card.summary #advlabel,#card.summary #admiral,#card.summary #advice,#card.summary .start,#card.summary #replabel,#card.summary #replays{display:none}
+#card.summary #advlabel,#card.summary #admiral,#card.summary #advice,#card.summary .start,#card.summary #replabel,#card.summary #replays,#card.summary #camplabel,#card.summary #camprow{display:none}
+#tomenu{display:none}#card.summary #tomenu{display:inline-block}#card.summary #endrow button{border-color:var(--own);color:var(--own);font-weight:600}
 #help{flex:none;width:24px;height:24px;min-height:0;padding:0;border-radius:50%;color:var(--dim);font-weight:600}
 #help:hover{color:var(--own);border-color:var(--own)}
 </style>
@@ -613,10 +622,10 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor
     <p id="advlabel">Enemy admiral</p>
     <div class="row" id="admiral" role="group" aria-labelledby="advlabel"></div>
     <p id="advice"></p>
-    <div class="row start"><button id="newton" aria-pressed="true" title="Rule set 3: the slow sea - 0.10c cruise, less fuel, longer battles. Off means rule set 2, as before.">Slow sea</button><button class="go" data-sc="even">Even fight</button><button class="go" data-sc="hard">Outnumbered</button><button class="go" data-sc="solo" title="No enemy: just your three formations and the solar system, for trying orbits and slingshots. Always the slow sea.">Empty sea</button><button id="forget" hidden>Reset the learner</button></div>
-    <div class="row"><button id="review" hidden>Look at the map</button></div>
+    <div class="row start"><button id="newton" aria-pressed="true" title="Rule set 3: the slow sea - 0.10c cruise, less fuel, longer battles. Off means rule set 2, as before.">Slow sea</button><button class="go" data-sc="even">Even fight</button><button class="go" data-sc="hard">Outnumbered</button><button class="go" data-sc="solo" title="No enemy: just your three formations and the solar system, for trying orbits and slingshots. Always the slow sea.">Empty sea</button><button class="go" data-sc="demo" title="A quick skirmish for testing: your full fleet against a single enemy group.">Quick duel</button><button id="forget" hidden>Reset the learner</button></div>
+    <div class="row" id="endrow"><button id="review" hidden>Look at the map</button><button id="tomenu">Main menu</button></div>
     <p id="camplabel">Campaign — trapped behind enemy lines; bring the fleet home</p>
-    <div class="row"><button id="newcamp" class="go" title="Start a new campaign from a random enemy home system">New campaign</button><button id="resumecamp" class="go" hidden title="Resume your saved campaign">Resume</button><button id="tomap" title="Browse the Spinward Marches star map">Browse map</button></div>
+    <div class="row" id="camprow"><button id="newcamp" class="go" title="Start a new campaign from a random enemy home system">New campaign</button><button id="resumecamp" class="go" hidden title="Resume your saved campaign">Resume</button><button id="tomap" title="Browse the Spinward Marches star map">Browse map</button></div>
     <p id="replabel">Watch a replay</p>
     <div class="row" id="replays"><button data-rep="claude">Claude's battle (earlier rules)</button><button data-rep="last" id="mine" hidden>Your last battle</button></div>
   </div></div>

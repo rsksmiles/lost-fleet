@@ -68,13 +68,13 @@ class Sim {
     this.t = 0; this.touch = 0; this.seed = seed>>>0; this.groups = []; this.missiles = []; this.mail = []; this.sent = [];
     this.fx = []; this.news = []; this.ids = 0;
     const main = 'BB BB CA CA CA DD DD DD DD DD', wing = 'BB CA CA CA DD DD DD DD';
-    const hard = scenario === 'hard', solo = scenario === 'solo';   // solo: your fleet and the solar system, no enemy - a sandbox for orbits and slingshots
+    const hard = scenario === 'hard', solo = scenario === 'solo', demo = scenario === 'demo';   // solo: your fleet and the solar system, no enemy - a sandbox for orbits and slingshots. demo: your full fleet against a single enemy group - a quick skirmish for testing
     this.solo = solo;
     const y0 = (this.rnd()-.5)*700;
     // the player's formations: a custom roster (the campaign's surviving formations) if one is given, else the default three
     const mine = (solo && fleet && fleet.length) ? fleet : [['Main body',0,main],['Left wing',-110,wing],['Right wing',110,wing]];
     mine.forEach(([n,y,l,wear,fuel]) => { const g = this.add(0,n,-this.R.x0-(y?0:40),y,0,l); if (wear) this.applyWear(g,wear,fuel); });
-    if (!solo) [['Alpha',0,main+(hard?' BB CA DD DD':'')],['Bravo',-110,wing+(hard?' CA DD DD':'')],['Charlie',110,wing+(hard?' CA DD DD':'')]]
+    if (!solo) (demo ? [['Alpha',0,main]] : [['Alpha',0,main+(hard?' BB CA DD DD':'')],['Bravo',-110,wing+(hard?' CA DD DD':'')],['Charlie',110,wing+(hard?' CA DD DD':'')]])
       .forEach(([n,y,l]) => this.add(1,n,this.R.x0+(y?0:40),y0+y,Math.PI,l));
     this.value0 = [0,1].map(s => this.sum(s, () => this.t));
     this.ai = [null, solo ? null : {next:30, last:{}, near:{}, habit:0, seen:0, first:foe.skill, ...foe}];

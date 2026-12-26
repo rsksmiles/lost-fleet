@@ -35,6 +35,7 @@ system, up to v14 — is recorded in the change-history comment at the top of
 - [Campaign Phase 21: No weaving past a planet](#campaign-phase-21-no-weaving-past-a-planet--2026-12-25)
 - [Campaign Phase 22: Clearer map lanes and body labels](#campaign-phase-22-clearer-map-lanes-and-body-labels--2026-12-25)
 - [Campaign Phase 23: Step 0 safety net — tests, build and source split](#campaign-phase-23-step-0-safety-net--tests-build-and-source-split--2026-12-25)
+- [Campaign Phase 24: Leaner end-of-battle card + Quick duel](#campaign-phase-24-leaner-end-of-battle-card--quick-duel--2026-12-26)
 
 ---
 
@@ -799,5 +800,45 @@ sha256sum the-lost-fleet.html # matches the proof-of-concept tag
 git diff --stat the-lost-fleet.html   # empty: byte-identical
 node test/run.js              # 12 checks: 5 battles, 6 campaign, 1 soak — all pass
 ```
+
+---
+
+## Campaign Phase 24: Leaner end-of-battle card + Quick duel — 2026-12-26
+
+### What was built
+
+**Frontend (vanilla HTML/CSS/JS):**
+- Modified `src/shell-head.html` — the review button and a new **Main menu** button (`#tomenu`) now share one row (`#endrow`); the campaign block moved below with id `#camprow`. New CSS hides the campaign/scenario/replay rows in `.summary` mode, shows "Main menu" only there, and styles the two end buttons as a matched pair. Added a **Quick duel** start button (`data-sc="demo"`). Changelog bumped to v30.
+- Modified `src/interface.js` — the loss/draw/won outcome card now **adds** the `summary` class (lean layout) instead of removing it; new `#tomenu` handler expands the card back to the full menu; the "Enemy fleet sighted" line finds the first enemy formation instead of assuming formation index 3.
+
+**Simulation:**
+- Modified `src/sim.js` — new `demo` scenario: the player keeps the default three formations, the enemy is a single group (Alpha). `even`/`hard`/`solo` untouched.
+
+**Build:**
+- `the-lost-fleet.html` — rebuilt from `src/` by `node build.js`.
+
+### Decisions made
+
+- After a battle, the card shows only the two sensible exits — "Back to the map" / "Look at the map" and "Main menu" — on one bottom row. New campaign / Resume / Browse map were confusing stacked over a result, so they now live only behind "Main menu".
+- Reused the existing `.summary` state (previously the slow-sea win only) for **every** battle end, so win, loss and draw share one layout and one CSS path.
+- "Main menu" expands the same card rather than navigating away, so the battle stays live behind it and "Back to the map" still returns to it.
+- Quick duel keeps the player's full fleet and only shrinks the enemy to one group (as asked), so nothing changes for the player's side; it is a fast way to reach the end-of-battle screens.
+- **Not a new rule set.** The demo scenario is additive and does not change how `even`/`hard`/`solo` play, so the golden battle references still match — tests stay at 12/12.
+
+### Known issues / TODOs
+
+- Quick duel is 26-vs-10, so it almost always ends in a win; it is meant for exercising the win screen quickly, not for testing losses (force a loss via Outnumbered, or by withholding orders).
+- The lean loss/draw card no longer offers the scenario buttons directly — starting another battle is one extra click (Main menu, then a scenario).
+
+### How to test
+
+```bash
+node build.js && node test/run.js      # 12/12 pass
+```
+Then open `the-lost-fleet.html` from `file://`:
+- Start card → **Quick duel**: your three formations vs one enemy group; the fight ends quickly.
+- On a win, the card shows **Back to the map** + **Main menu** only, on one row.
+- **Main menu** expands to the full menu (scenarios, campaign, replays); **Back to the map** dismisses the card.
+- Loss and draw share the same lean layout (title changes to "Your fleet is broken" / "The fleets break off").
 
 ---

@@ -540,11 +540,12 @@ $('helpclose').onclick = () => { $('helpcard').hidden = true; };
 $('again').onclick = () => { setRate(0); if (!over) saveTape(); $('review').hidden = false; $('review').textContent = 'Back to the map'; advise(); $('ctitle').textContent = 'New battle'; $('cbody').innerHTML = show ? '<p>Starting something new ends the replay.</p>' : '<p>Starting again ends the current battle.</p>'; $('card').classList.remove('summary'); $('card').hidden = false; };
 $('forget').onclick = () => { war = FRESH(); keep(); advise(); };
 $('review').onclick = () => { $('card').hidden = true; };
+$('tomenu').onclick = () => { $('card').classList.remove('summary'); $('review').textContent = 'Back to the map'; $('ctitle').textContent = 'The Lost Fleet'; $('cbody').innerHTML = '<p>Start a new battle, carry on or begin a campaign, or watch a replay.</p>'; advise(); };
 $('card').onclick = e => { const b = e.target.closest('[data-sc],[data-rep]'); if (!b) return; const rec = b.dataset.rep ? b.dataset.rep === 'last' ? lastTape() : CLAUDES : null; if (b.dataset.rep && !rec) return; $('card').hidden = true; if (!over) saveTape();
   if (sim.ai[1] && sim.ai[1].learns && !over && sim.t && !show) { const B = sim.ai[1]; war = {...war, skill:B.skill, habit:B.habit, seen:B.seen}; keep(); }   // lessons from an abandoned battle still count
   begin(rec ? rec.scenario : b.dataset.sc, rec); $('log').innerHTML = '';
   if (sim.solo) say('The system is yours. No enemy - try orbits and slingshots.', 'sig');
-  else say('Enemy fleet sighted. That light is '+mmss(seen[3].age)+' old.', 'foe');
+  else say('Enemy fleet sighted. That light is '+mmss((seen.find(p => p.g.side) || seen[0]).age)+' old.', 'foe');
   setRate(60); };
 addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey || !$('card').hidden || !$('helpcard').hidden) return;
@@ -941,7 +942,7 @@ function frame(rt) {
         const is = LEVEL(war.skill); after = ` <strong>${is > was ? 'Their admiral has gone from '+ADMIRALS[was][0].toLowerCase()+' to '+ADMIRALS[is][0].toLowerCase()+'.' : 'Their admiral is still '+ADMIRALS[is][0].toLowerCase()+(war.skill < 1 ? ', but learning.' : ', and knows your habits.')}</strong>`; }
       advise(); rate = 0; ui(); $('ctitle').textContent = over === 'won' ? 'The enemy fleet is broken' : over === 'draw' ? 'The fleets break off' : 'Your fleet is broken';
       $('cbody').innerHTML = `<p>${show && show.who ? 'That was Claude\'s battle, with' : show ? 'That was your last battle. You had' : 'You have'} ${left(0)} of ${all(0)} ships left. The enemy has ${left(1)} of ${all(1)}, as far as you can see. The battle took ${mmss(sim.t)}.${after}</p>`;
-      $('review').hidden = false; $('review').textContent = 'Look at the map'; $('card').classList.remove('summary'); $('card').hidden = false;
+      $('review').hidden = false; $('review').textContent = 'Look at the map'; $('card').classList.add('summary'); $('card').hidden = false;
     }
   }
   requestAnimationFrame(frame);

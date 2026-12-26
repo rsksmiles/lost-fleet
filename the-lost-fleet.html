@@ -1,6 +1,14 @@
 <!DOCTYPE html>
 <!--
-The Lost Fleet — change history (newest first). Current version: 29.
+The Lost Fleet — change history (newest first). Current version: 30.
+
+Leaner end-of-battle card and a Quick duel, 2026-12-26: when a battle ends the card now shows only the two
+  exits that make sense - Back to the map (carry on, or look at the final light) and a new Main menu button -
+  on one bottom row, instead of dumping New campaign / Resume / Browse map over the result. Win, loss and draw
+  all read the same way; Main menu opens the full menu, where those campaign options still live. Also a new
+  Quick duel button on the start card: your full fleet against a single enemy group, a fast battle for trying
+  the end-of-battle screens. The "Enemy fleet sighted" line no longer assumes the first enemy is formation
+  three, so it is right for any fleet size.
 
 Clearer map lanes and body labels, 2026-12-25: two readability tweaks. (1) The star-map jump lanes were
   thin (1 px) and faint; they are now a touch thicker (1.6 px) and lighter - solid jumps rgba(152,180,200,.42)
@@ -527,7 +535,8 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor
 #card h2,#helpcard h2{font-size:32px;line-height:1.05;margin:0 0 10px}
 #card p,#helpcard p{margin:0 0 10px}#card ul,#helpcard ul{margin:0 0 14px;padding-left:20px}
 #card .row,#helpcard .row{gap:8px}#advlabel,#replabel{font-weight:600;margin:0 0 4px!important}#card #replabel{margin-top:16px!important}#admiral{margin-bottom:8px}#advice{min-height:3em;color:var(--dim)}#card .go,#helpcard .go{border-color:var(--own);color:var(--own);font-weight:600}#card .go:hover,#helpcard .go:hover{background:rgba(127,215,255,.15)}
-#card.summary #advlabel,#card.summary #admiral,#card.summary #advice,#card.summary .start,#card.summary #replabel,#card.summary #replays{display:none}
+#card.summary #advlabel,#card.summary #admiral,#card.summary #advice,#card.summary .start,#card.summary #replabel,#card.summary #replays,#card.summary #camplabel,#card.summary #camprow{display:none}
+#tomenu{display:none}#card.summary #tomenu{display:inline-block}#card.summary #endrow button{border-color:var(--own);color:var(--own);font-weight:600}
 #help{flex:none;width:24px;height:24px;min-height:0;padding:0;border-radius:50%;color:var(--dim);font-weight:600}
 #help:hover{color:var(--own);border-color:var(--own)}
 </style>
@@ -613,10 +622,10 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor
     <p id="advlabel">Enemy admiral</p>
     <div class="row" id="admiral" role="group" aria-labelledby="advlabel"></div>
     <p id="advice"></p>
-    <div class="row start"><button id="newton" aria-pressed="true" title="Rule set 3: the slow sea - 0.10c cruise, less fuel, longer battles. Off means rule set 2, as before.">Slow sea</button><button class="go" data-sc="even">Even fight</button><button class="go" data-sc="hard">Outnumbered</button><button class="go" data-sc="solo" title="No enemy: just your three formations and the solar system, for trying orbits and slingshots. Always the slow sea.">Empty sea</button><button id="forget" hidden>Reset the learner</button></div>
-    <div class="row"><button id="review" hidden>Look at the map</button></div>
+    <div class="row start"><button id="newton" aria-pressed="true" title="Rule set 3: the slow sea - 0.10c cruise, less fuel, longer battles. Off means rule set 2, as before.">Slow sea</button><button class="go" data-sc="even">Even fight</button><button class="go" data-sc="hard">Outnumbered</button><button class="go" data-sc="solo" title="No enemy: just your three formations and the solar system, for trying orbits and slingshots. Always the slow sea.">Empty sea</button><button class="go" data-sc="demo" title="A quick skirmish for testing: your full fleet against a single enemy group.">Quick duel</button><button id="forget" hidden>Reset the learner</button></div>
+    <div class="row" id="endrow"><button id="review" hidden>Look at the map</button><button id="tomenu">Main menu</button></div>
     <p id="camplabel">Campaign — trapped behind enemy lines; bring the fleet home</p>
-    <div class="row"><button id="newcamp" class="go" title="Start a new campaign from a random enemy home system">New campaign</button><button id="resumecamp" class="go" hidden title="Resume your saved campaign">Resume</button><button id="tomap" title="Browse the Spinward Marches star map">Browse map</button></div>
+    <div class="row" id="camprow"><button id="newcamp" class="go" title="Start a new campaign from a random enemy home system">New campaign</button><button id="resumecamp" class="go" hidden title="Resume your saved campaign">Resume</button><button id="tomap" title="Browse the Spinward Marches star map">Browse map</button></div>
     <p id="replabel">Watch a replay</p>
     <div class="row" id="replays"><button data-rep="claude">Claude's battle (earlier rules)</button><button data-rep="last" id="mine" hidden>Your last battle</button></div>
   </div></div>
@@ -792,13 +801,13 @@ class Sim {
     this.t = 0; this.touch = 0; this.seed = seed>>>0; this.groups = []; this.missiles = []; this.mail = []; this.sent = [];
     this.fx = []; this.news = []; this.ids = 0;
     const main = 'BB BB CA CA CA DD DD DD DD DD', wing = 'BB CA CA CA DD DD DD DD';
-    const hard = scenario === 'hard', solo = scenario === 'solo';   // solo: your fleet and the solar system, no enemy - a sandbox for orbits and slingshots
+    const hard = scenario === 'hard', solo = scenario === 'solo', demo = scenario === 'demo';   // solo: your fleet and the solar system, no enemy - a sandbox for orbits and slingshots. demo: your full fleet against a single enemy group - a quick skirmish for testing
     this.solo = solo;
     const y0 = (this.rnd()-.5)*700;
     // the player's formations: a custom roster (the campaign's surviving formations) if one is given, else the default three
     const mine = (solo && fleet && fleet.length) ? fleet : [['Main body',0,main],['Left wing',-110,wing],['Right wing',110,wing]];
     mine.forEach(([n,y,l,wear,fuel]) => { const g = this.add(0,n,-this.R.x0-(y?0:40),y,0,l); if (wear) this.applyWear(g,wear,fuel); });
-    if (!solo) [['Alpha',0,main+(hard?' BB CA DD DD':'')],['Bravo',-110,wing+(hard?' CA DD DD':'')],['Charlie',110,wing+(hard?' CA DD DD':'')]]
+    if (!solo) (demo ? [['Alpha',0,main]] : [['Alpha',0,main+(hard?' BB CA DD DD':'')],['Bravo',-110,wing+(hard?' CA DD DD':'')],['Charlie',110,wing+(hard?' CA DD DD':'')]])
       .forEach(([n,y,l]) => this.add(1,n,this.R.x0+(y?0:40),y0+y,Math.PI,l));
     this.value0 = [0,1].map(s => this.sum(s, () => this.t));
     this.ai = [null, solo ? null : {next:30, last:{}, near:{}, habit:0, seen:0, first:foe.skill, ...foe}];
@@ -2012,11 +2021,12 @@ $('helpclose').onclick = () => { $('helpcard').hidden = true; };
 $('again').onclick = () => { setRate(0); if (!over) saveTape(); $('review').hidden = false; $('review').textContent = 'Back to the map'; advise(); $('ctitle').textContent = 'New battle'; $('cbody').innerHTML = show ? '<p>Starting something new ends the replay.</p>' : '<p>Starting again ends the current battle.</p>'; $('card').classList.remove('summary'); $('card').hidden = false; };
 $('forget').onclick = () => { war = FRESH(); keep(); advise(); };
 $('review').onclick = () => { $('card').hidden = true; };
+$('tomenu').onclick = () => { $('card').classList.remove('summary'); $('review').textContent = 'Back to the map'; $('ctitle').textContent = 'The Lost Fleet'; $('cbody').innerHTML = '<p>Start a new battle, carry on or begin a campaign, or watch a replay.</p>'; advise(); };
 $('card').onclick = e => { const b = e.target.closest('[data-sc],[data-rep]'); if (!b) return; const rec = b.dataset.rep ? b.dataset.rep === 'last' ? lastTape() : CLAUDES : null; if (b.dataset.rep && !rec) return; $('card').hidden = true; if (!over) saveTape();
   if (sim.ai[1] && sim.ai[1].learns && !over && sim.t && !show) { const B = sim.ai[1]; war = {...war, skill:B.skill, habit:B.habit, seen:B.seen}; keep(); }   // lessons from an abandoned battle still count
   begin(rec ? rec.scenario : b.dataset.sc, rec); $('log').innerHTML = '';
   if (sim.solo) say('The system is yours. No enemy - try orbits and slingshots.', 'sig');
-  else say('Enemy fleet sighted. That light is '+mmss(seen[3].age)+' old.', 'foe');
+  else say('Enemy fleet sighted. That light is '+mmss((seen.find(p => p.g.side) || seen[0]).age)+' old.', 'foe');
   setRate(60); };
 addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey || !$('card').hidden || !$('helpcard').hidden) return;
@@ -2413,7 +2423,7 @@ function frame(rt) {
         const is = LEVEL(war.skill); after = ` <strong>${is > was ? 'Their admiral has gone from '+ADMIRALS[was][0].toLowerCase()+' to '+ADMIRALS[is][0].toLowerCase()+'.' : 'Their admiral is still '+ADMIRALS[is][0].toLowerCase()+(war.skill < 1 ? ', but learning.' : ', and knows your habits.')}</strong>`; }
       advise(); rate = 0; ui(); $('ctitle').textContent = over === 'won' ? 'The enemy fleet is broken' : over === 'draw' ? 'The fleets break off' : 'Your fleet is broken';
       $('cbody').innerHTML = `<p>${show && show.who ? 'That was Claude\'s battle, with' : show ? 'That was your last battle. You had' : 'You have'} ${left(0)} of ${all(0)} ships left. The enemy has ${left(1)} of ${all(1)}, as far as you can see. The battle took ${mmss(sim.t)}.${after}</p>`;
-      $('review').hidden = false; $('review').textContent = 'Look at the map'; $('card').classList.remove('summary'); $('card').hidden = false;
+      $('review').hidden = false; $('review').textContent = 'Look at the map'; $('card').classList.add('summary'); $('card').hidden = false;
     }
   }
   requestAnimationFrame(frame);
