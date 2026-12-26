@@ -35,15 +35,18 @@ The player gives orders to formations, never to single ships. Weapons fire autom
 
 ## 2. Architecture
 
-One self-contained HTML file, `the-lost-fleet.html`, about 2,270 lines, with the change history as a comment at the top. No framework, build step or server.
+The playable game is one self-contained HTML file, `the-lost-fleet.html`, with the change history as a comment at the top. No framework or server. Since the Step 0 safety net it is **assembled from source slices in `src/` by `node build.js`** — a plain concatenation that reproduces the file byte-for-byte, so the output carries no "generated" banner. **Edit the slices, not the generated file**, then rebuild.
 
-| Part | Where | Role |
-|---|---|---|
-| Markup and CSS | Head and body | Full-screen layout: command bar, map, two side panels, start and end card. One near-black palette (section 2.1). |
-| Simulation | `<script id="simcode">` | The `Sim` class, its constants and its own maths functions. No DOM access, so it also runs in Node. |
-| Interface | Second `<script>` | Input, orders, forecasts, replays, camera, canvas drawing, main loop. |
+| Part | Source | Built into | Role |
+|---|---|---|---|
+| Markup and CSS | `src/shell-*.html` | head and body | Full-screen layout: command bar, map, two side panels, start and end card, plus the star-map panel. One near-black palette (section 2.1). |
+| Config | `src/config.js` | top of `<script id="simcode">` | Tunable flight and combat constants (the contiguous block at the head of the simulation; other tunables such as `RULES`, `SYS_R` and `DAY` still live beside the code that uses them — full consolidation would move code and break the byte-identical rebuild, so it is deferred). |
+| Simulation | `src/sim.js` | `<script id="simcode">` | The `Sim` class and its own maths functions (incl. the battle admiral). No DOM access, so it also runs in Node. |
+| Interface and drawing | `src/interface.js` | second `<script>` | Input, orders, forecasts, replays, camera, canvas drawing, main loop. |
+| Map data | `data/map.js` | `<script src>` | The Spinward Marches systems and lanes, as `window.LF_MAP` (built by `build-map.js`). |
+| Campaign and star map | `src/campaign.js` | last `<script>` | Campaign state, jumping, per-system activities, the star-map view. |
 
-The only outside resource is the Saira font from Google Fonts, with system fallbacks.
+Outside resources: the map data (`data/map.js`), the planet textures under `assets/` (optional, behind the "Planet textures" toggle), and the Saira font from Google Fonts with system fallbacks. The game still runs from `file://`.
 
 **Central rule:** the simulation holds the truth. The interface builds the player's delayed view from it with `sim.see()`. Section 13 lists the places where this rule is bent.
 
@@ -415,6 +418,22 @@ The command bar carries everything: the time buttons, the view buttons (Cam, Slo
 
 ## 12. Testing
 
+Since the Step 0 safety net there is a Node test suite under `test/`, run with one command:
+
+```
+node test/run.js
+```
+
+It checks three things against golden references captured from the proof-of-concept build (`test/golden/`):
+
+- **Battle reproducibility** — five fixed battles across rule sets 1, 2 and 3, both scenarios, several admirals, with and without scripted orders, each run to a deterministic stop; the full final state must match exactly (bit-for-bit, via the portable `det` maths).
+- **Campaign save/reload** — a seeded fresh campaign, a v1→v2 save migration and a mid-route save with battle wear, each driven through the real `window.Campaign` API; the saved JSON must match the reference and survive save → reload → save unchanged. The campaign code is DOM-bound, so the harness supplies a small test-only DOM/canvas/`localStorage` stub (`test/lib/load-campaign.js`); nothing in the game changes.
+- **Soak** — twenty computer battles all reach an outcome rather than running forever.
+
+Regenerate the references deliberately with `node test/capture-golden.js` (only with a reviewed reason — it redefines "correct"). Because `build.js` rebuilds the game byte-for-byte, the references stay valid across the split.
+
+Under the hood the suite extracts the simulation block the same way as this snippet:
+
 The simulation block can be extracted and run in Node:
 
 ```js
@@ -447,7 +466,7 @@ Formation numbers are 0 to 2 for the player and 3 to 5 for the enemy. The same s
 | Cunning | 6 | 0 | 2 |
 | Veteran | 1 | 7 | 0 |
 
-There is no automated test suite. These were one-off scripts.
+That difficulty check was a one-off script. The standing automated suite is `node test/run.js`, described at the top of this section; it guards reproducibility and the save/reload round-trip, not balance.
 
 ## 13. Known limits
 

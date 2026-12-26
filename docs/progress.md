@@ -34,6 +34,7 @@ system, up to v14 — is recorded in the change-history comment at the top of
 - [Campaign Phase 20: Readable star-map labels](#campaign-phase-20-readable-star-map-labels--2026-12-25)
 - [Campaign Phase 21: No weaving past a planet](#campaign-phase-21-no-weaving-past-a-planet--2026-12-25)
 - [Campaign Phase 22: Clearer map lanes and body labels](#campaign-phase-22-clearer-map-lanes-and-body-labels--2026-12-25)
+- [Campaign Phase 23: Step 0 safety net — tests, build and source split](#campaign-phase-23-step-0-safety-net--tests-build-and-source-split--2026-12-25)
 
 ---
 
@@ -752,5 +753,51 @@ Two readability tweaks requested from screenshots: the star-map jump lanes were 
 ### How to test
 
 Open the campaign star map (**Star map**): the jump lanes are visibly thicker and lighter against the dark background, both solid and dashed, without washing out the system dots. Enter a system and watch the body names: the Sun and any gas giants show bright at 14 px, other planets softer at 13 px, both in the fleet-group font with a dark halo; zoom in and the inner planets pick up names (`r > 3`), zoom further and moons appear (`r > 6`). Enter a gas-giant system (e.g. Ghandi, Garda-Vilis, Tavonni) to confirm giants render and are labelled; Vilis shows none, as its data dictates. Parse 4/4; console clean.
+
+---
+
+## Campaign Phase 23: Step 0 safety net — tests, build and source split — 2026-12-25
+
+### What was built
+
+Step 0 of `next_steps.md`: version control, a Node test safety net, and the single file split into source files — strictly a *relocation*, so the built game is byte-for-byte identical to the proof-of-concept.
+
+**Tooling:**
+- `build.js` — concatenates the `src/` slices back into `the-lost-fleet.html`. Byte-identical rebuild (same SHA256 as the `proof-of-concept` tag).
+- `src/shell-head.html`, `src/config.js`, `src/sim.js`, `src/shell-mid-1.html`, `src/interface.js`, `src/shell-mid-2.html`, `src/campaign.js`, `src/shell-tail.html` — contiguous slices of the original file (shells hold markup + script tags; `.js` files hold the code).
+
+**Tests (`node test/run.js`):**
+- `test/lib/load-sim.js` — extracts the `Sim` class from the built HTML.
+- `test/lib/load-campaign.js` — runs the real campaign block headless against a small test-only DOM/canvas/`localStorage` stub.
+- `test/lib/run-battle.js`, `test/lib/snapshot.js` — run a fixed battle to a deterministic stop and snapshot its final state.
+- `test/config.js` — the frozen fixtures (5 battles, 1 campaign in 3 forms).
+- `test/battle.test.js`, `test/campaign.test.js`, `test/soak.test.js`, `test/run.js`.
+- `test/capture-golden.js` → `test/golden/battles.json`, `test/golden/campaign.json` — the references, captured from the proof-of-concept build.
+
+**Docs:** `spec.md` §2 (architecture now built from `src/`) and §12 (the test suite) updated.
+
+### Decisions made
+
+- **Relocation only, byte-identical.** The file is cut into contiguous slices whose concatenation reproduces it exactly; nothing is reordered or renamed. This is the safety net's own proof — the rebuild matches the tag's SHA256. Consequence: the generated file carries no "do not edit" banner (a banner would change the bytes); the workflow is documented instead.
+- **`config.js` is the contiguous top-of-sim constants only.** `RULES`, `SYS_R`, `DAY` and other tunables stay beside their code; moving them into one config file would reorder bytes and break the byte-identical rebuild. Full consolidation is deferred to a later, non-byte-identical step.
+- **Battle admiral stays in `sim.js`; interface and drawing stay together.** Splitting the admiral into its own file or separating drawing would be restructuring (changing the form of the code), not relocation — out of scope for this step by agreement.
+- **Campaign tested through the public `window.Campaign` API** with a test-only DOM stub, rather than reimplementing its state logic — the test exercises the real code. Deeper in-system/jump coverage waits for Step 1, when battles are wired into the campaign.
+- **Golden references captured before any code moved**, so the suite proves the split changed nothing.
+
+### Known issues / TODOs
+
+- Tunables remain scattered (`RULES`, `SYS_R`, `DAY`, …); true "one config file" consolidation is deferred because it is a code move, not a relocation.
+- The campaign test covers create / migrate / save-reload round-trip, not an in-system play-through or a jump (those need the battle↔campaign handoff from Step 1).
+- No balance testing here — the suite guards reproducibility and persistence, not fun.
+- `the-lost-fleet.html` is now a build artefact kept in the repo (so it still opens directly); remember to `node build.js` after editing `src/`.
+
+### How to test
+
+```bash
+node build.js                 # rebuild the single file from src/
+sha256sum the-lost-fleet.html # matches the proof-of-concept tag
+git diff --stat the-lost-fleet.html   # empty: byte-identical
+node test/run.js              # 12 checks: 5 battles, 6 campaign, 1 soak — all pass
+```
 
 ---

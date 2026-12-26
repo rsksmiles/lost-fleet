@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<!--
+The Lost Fleet — change history (newest first). Current version: 29.
+
+Clearer map lanes and body labels, 2026-12-25: two readability tweaks. (1) The star-map jump lanes were
+  thin (1 px) and faint; they are now a touch thicker (1.6 px) and lighter - solid jumps rgba(152,180,200,.42)
+  and dashed long jumps rgba(150,222,255,.36) - so the network reads clearly without drowning the system dots.
+  (2) In-system, the heavenly bodies were named in a dim steel-grey (#6f8aa0) only once their disc grew past
+  4 px, so most went unnamed at play zoom. They now carry the fleet-group label style (Saira 500 + dark halo):
+  the star and gas giants as bright #d6e6f2 landmarks at 14 px, other planets as softer #aec6d6 at 13 px, named
+  from a lower zoom (r>3), with moons still gated (r>6) so nothing clutters. Gas giants stay canonical - a
+  system shows the number its Traveller PBG data gives (Vilis genuinely has none; most systems have 1-4).
+
+No more weaving past a planet, 2026-12-25: a formation routing past a body (worst near a system's gas giants)
+  would weave back and forth, bleeding speed, and could end up stuck circling or never getting by. dodge()
+  chose which side of a body to pass by the GOAL bearing, which head-on sits dead between the two tangents -
+  so gravity's nudges flipped the pick every tick (and with several giants clustered near the path, the
+  nearest blocker itself flipped), swinging the fleet to and fro. It now breaks that tie by the heading the
+  fleet is ALREADY turning: once it leans one way its heading leans that way, so the same tangent stays nearer
+  and it holds one clean arc. The choice is self-committing and stateless, so it never locks the fleet into
+  circling a body or steering it away from its destination. Verified: the planet weave is gone (a gas-giant
+  pass drops from ~20 heading reversals, often never getting past, to ~1 and a clean arc), with no regression
+  to orbits, plain courses, assemble-to-gate, or the far-side-gate hold (which in fact clears the Sun wider).
+
+Readable star-map labels, 2026-12-25: system names were a flat 9px with no outline, so zooming the map in
+  never enlarged them and they washed into the lanes - barely readable even at maximum zoom. Every map label
+  now carries a dark halo (a stroke behind the text) for contrast, grows a little as you zoom in (~11px at the
+  overview up to ~15px at full zoom, which the map caps at cam.s 5) instead of staying 9px, and reads at near
+  full opacity. The overview still labels only the important systems, so nothing new clutters it. Two small
+  helpers in the star-map block (mapSize, haloText) back all five label draws.
+
+Assemble routes to the gate instead of scattering, 2026-12-25: ordering the fleet to a jump-off used to send
+  formations wandering off - the main body the wrong way entirely, a wing overshooting past the gate - and
+  often they never settled on it at all. The point+hold steering could only slow or turn on the thrusters
+  (JETS, ~1/7 of the main engine), and fly() only ever applies the small correction it needs, so the weak cap
+  bit only when a BIG correction was due - exactly the case here. A formation cruising at 0.12-0.17c told to
+  reverse coasted up to ~v^2/2JETS (~100 ls) the wrong way before the jets could turn it. The hold branch now,
+  when it is far out AND carrying real way in the wrong direction, points the bow at the target and drives
+  there on the MAIN engine (a normal course arc) to swing the whole velocity round in one turn, then hands
+  back to the gentle thruster hold for the final approach and station-keeping. Verified: fleets converge on
+  the gate (incl. the Sun directly between), wrong-way drift down from ~100 ls to <=10 ls, and the destination
+  hold is still dead steady (no bow flip-flop, zero residual speed). Orbit/course/non-hold waypoints untouched.
+
+Autosave on close, 2026-12-25: closing or reloading the page mid-play now saves the campaign first
+  (beforeunload and pagehide both fire the saver), so the live clock and any in-system manoeuvring time
+  are kept even if you never leave the system or take an action - closing the last gap in persistence
+  from the continuous-clock change. save() writes the live value, so the in-memory baseline is untouched.
+
+A continuous campaign clock, 2026-12-25: time only moved on jumps before - maneuvering inside a system
+  never advanced the date, and the in-system clock restarted at 0 on every entry, so time felt like it
+  reset and never persisted. The campaign now keeps one running clock (camp.clock, in seconds - the sim's
+  own unit, where a day is 86400). The shown date is that clock plus however long the sim has run since
+  you entered, so it ticks up live as you manoeuvre (sysbar now refreshes each frame) and reads as days
+  and hours (Day 3, 14h). Entering a system continues the clock instead of resetting it; leaving or
+  jumping banks the in-system time into it (banked once, via lastBankT, so it is never double-counted);
+  jumps and port/skim/mine/repair add their days as before. The clock is saved with the campaign - a
+  mid-system save writes the live value, so a reload keeps the time even without leaving - and an older
+  save that only had a whole-day counter migrates to the clock on load. Verified: live tick, half-day
+  manoeuvres banked, re-entry continuing (not resetting), no double-count, and the day-to-clock migration.
+
+Orbits are reliable now, 2026-12-25: ordering a formation to Orbit a planet used to make it hunt - the
+  speed and heading jittered and it never settled on a ring, worst around small, light worlds. Cause:
+  the hold was a velocity-matching station-keeper aimed at the physical orbit speed (sqrt(gm/r)), which
+  for a light world is so tiny the formation could never bleed its approach velocity down to it, so the
+  thruster-limited controller overshot and oscillated. Rewritten as a two-phase orbit: from afar it
+  still brakes in on the main engine (capture), but once at the ring it is RAILED - each tick its angle
+  advances one fixed step and its velocity is set so the next step lands exactly on that ring point,
+  centred on where the body will be. It is drawn on rails like the planets themselves, so it is perfectly
+  steady and never hunts. The ring speed is sized to what gravity plus the jets can actually hold
+  (v^2/r <= b.gm/r + JETS), scaled by the orbit-speed setting and capped at cruise. Verified holding the
+  exact ring radius (<0.3% wobble) around Mercury, Earth and Jupiter at close and wide rings, in Node and
+  in the live browser sim. Station-keeping draws a trickle of fuel. Slingshot is unchanged.
+
+Body picker follows the system, 2026-12-25: the Orbit/Slingshot "body" popup in the order bar was stuck
+  listing the default sandbox solar system (Mercury, Venus, ...) instead of the bodies of the system you
+  were actually in. Cause was ordering: begin() builds the order controls (the body list among them) from
+  sim.bodies, but beginSystem() only swaps in the real system's bodies with shapeSystem() AFTER begin()
+  has run - so the picker captured the pre-swap sandbox set. Fix: beginSystem() now rebuilds the order
+  controls (mkOrders()) right after shapeSystem(), and clears the cached popup option row (#poprow) so an
+  already-opened picker refreshes too. Verified the list follows each system (Riverland's 21 bodies, then
+  Farpoint's, with no leftovers) and that moving between systems no longer shows the previous one's bodies.
+
+Skim needs an orbit, 2026-12-25: refuelling at a gas giant was available anywhere in a system that
+  merely had one. Now the Skim activity is only possible when a player formation is actually established
+  in orbit around a gas-giant body - you order an Orbit on the giant, let the formation settle on its
+  ring, and only then does Skim unlock. The sysbar button starts locked and toggles live each frame
+  (new orbitingGiant(): a side-0 formation whose current order is Orbit on a type:'giant' body, sitting
+  within ~1.4x its ring radius - circling it, not still flying in from across the system), with a hint
+  telling you to orbit a giant first. applyActivity re-checks the same gate, so Skim is refused with a
+  message even if the button is somehow pressed while locked. Orbiting a non-giant does not count.
+
+Battle wear carries over, 2026-12-25: the other half of "losses stick". Previously a system's survivors
+  came back for the next fight full-hulled, rearmed and refuelled - only the dead stayed dead. Now a
+  survivor keeps its condition: its post-battle hull and missiles, and its formation's remaining fuel,
+  are written back into the campaign roster on leave/jump (reconcileFormations, from playerSurvivors),
+  and the next system spawns each ship AT that condition (fleetSpec carries a per-class {hull, missiles}
+  queue and a fuel fraction; the Sim constructor's new applyWear() stamps them onto the freshly spawned
+  ships and rewrites the t=0 staff picture). So damage accumulates across systems, and Field repairs
+  (+15% hull), Skim (fuel) and Dock-at-port (full) now genuinely matter between battles. A fresh
+  campaign and a migrated v1 save both start full, so there is no change until the first fight.
+
+Battle wear note: fuel is now consumed in-system and carried out, where before every entry refilled
+  the tank. A fleet can arrive low and need a gas giant (Skim) or port before long manoeuvres; jumping
+  itself still costs supplies, not fuel, so a dry fleet is never stranded - it can always jump on.
+
+Gravity routing and losses that stick, 2026-12-25: two campaign fixes.
+  (1) A formation could be drawn into the Sun. The navigator's keep-clear berth was sized by a
+  body's RADIUS (twice it, plus 6 ls), so the Sun - small radius, deep well - got barely 34 ls, and
+  a slow formation (an "Assemble at gate" order creeps as it arrives) was pulled past it into the
+  star. The berth (berth()) is now sized by MASS plus three margins: the body's radius, a stand-off
+  that scales with its pull (+170*gm, ~78-85 ls for the Sun), a turn-margin (1.7*v^2/ACC) so a fast
+  formation starts its arc early enough to actually make the turn, and a flat 22 ls floor so even the
+  small, light inner planets keep a clear margin. The dodge (dodge()) routes AROUND every massive
+  body, not just the one Sun: each steering tick it finds the nearest body blocking the run-in, aims
+  at the tangent of its berth circle, and arcs past, settling at the destination only once the lane is
+  clear - rather than nudging off a doomed straight line. A separate safeguard (wellFloor()) holds the
+  formation at 1.25x escape speed whenever it is deep in a well, so a slow one makes a hyperbolic
+  flyby instead of being captured into orbit or dragged down. Verified gate-to-gate across the Sun at
+  0.02-0.15c: clean wide arcs, no captures, no orbit-lassos. (A formation ordered to crawl, <=0.03c,
+  can still clip a gas giant's dense moon cluster at some bearings - a known edge, see progress.md.)
+  (2) A formation destroyed in a system came back after the next jump, because the in-system battle
+  and the campaign roster were two disconnected models - the sim was rebuilt full on every entry.
+  The roster is now kept as named formations; leaving or jumping reconciles the survivors back into
+  it (a formation wiped out is gone for good), and a system is entered with only the formations still
+  alive. Damage taken in a battle does not yet carry into the next (losses stick, not wear). Saves
+  migrate from the old flat fleet on load.
+
+Star map as a floating window, 2026-12-25: the Spinward Marches map is no longer a full-screen
+  takeover. Opened from inside a system (the sysbar "Star map" button) it now floats as a styled,
+  draggable window OVER the live system - which keeps running underneath a dimmed backdrop - and
+  no longer tears the system down. Drag it by its title bar (clamped on screen); Close, Esc or a
+  click on the backdrop dismiss it. The old "Enter system" button was wrong when you were already
+  in the system: it now reads "Back to system" and simply returns to the live view, and still reads
+  "Enter system" (and enters) when the map is opened from the title card with no system live.
+
+Planets from above + spin, 2026-12-25: since the tactical map is a 2D top-down view, the planets
+  are now shown from directly above - a polar (azimuthal) projection with the north pole at the
+  centre, the equator at the rim and longitude around - which reads as a disc seen from overhead and
+  matches the map. And they turn: a body large enough on screen re-bakes each frame at a wall-clock
+  longitude (so time compression and pause never spin it absurdly), into one reused scratch canvas,
+  so the spin costs no memory; small/distant bodies keep the cheap static disc. The projection is a
+  one-word switch - GLOBE 'polar' (default) or 'tilt' (the 45-degree 3/4 view from the previous
+  step) - and spin has a Settings toggle. Built with drawImage only (file:// still blocks pixel
+  reads). Verified in-browser (Earth/Mars/Jupiter/Moon overhead discs, an in-game gas giant turning).
+
+Tilted globes, 2026-12-24: the planets are now seen from 45 degrees above their equator (a
+  3/4 perspective) instead of pole-on-flat, so the northern hemisphere and the polar cap face
+  the viewer. file:// forbids reading image pixels (getImageData AND WebGL texImage2D both throw
+  off disk), so a true per-pixel sphere warp is impossible and drawImage is the only primitive;
+  bakeDisc now fakes the tilt by stacking horizontal bands whose vertical place follows the
+  orthographic sin(lat - TILT) curve and whose width is the circle's chord there - exact in the
+  vertical/visibility axis (shows latitudes -45..+90, correctly foreshortened, silhouette stays a
+  clean sphere), with only longitude curvature approximated (hidden by the limb shading). The
+  crown over the visible pole is closed with the polar row sampled once, so there is no seam and
+  no moire. One tunable, TILT, dials the elevation. paintBody and the rest of the pipeline are
+  unchanged. Verified in-browser (Earth/Mars/Jupiter/Moon discs + an in-game gas giant with its
+  night-side shading), clean console.
+
+Per-system layouts, 2026-12-24: campaign Phase 8. Each campaign system is now built from
+  its OWN Traveller data instead of being a pruned copy of the solar system. build-map.js
+  re-extracts the full UWP (size, atmosphere, hydrographics), the Stars column (spectral
+  class), the world count and the travel zone into data/map.*. Sim.buildSystem(sys) - a
+  pure generator seeded from the system id, beside mkBodies in the DOM-free sim - returns
+  bodies in the engine's existing {name,gm,r,p,orb,w,a} shape, so bodyAt/pull/orbits/
+  slingshots are untouched. It sets the habitable ("goldilocks") zone from the real
+  spectral class (dim K/M dwarf draws in to ~250 ls, Sun-like G ~380, hot F/A out past
+  ~460), places the inhabited main world IN that zone textured by its air and water
+  (garden/ocean/desert/hot/ice), hangs the system's gas giants beyond the frost line with
+  moons, and fills the rest out to the world count - always keeping the jump-gate annulus
+  (580-760 ls) clear of every orbit. Textures are now chosen by world TYPE (b.tex), so the
+  generated worlds reuse the baked surface maps and the stand-alone battles still render the
+  full, unchanged solar system. Verified by a Node suite over all 153 systems (determinism,
+  goldilocks placement, gate band clear, giant counts, no orphan moons) and in-browser
+  (Terra Nova K2 -> HZ 325; Sheyou F4 -> HZ 465), clean console. Design: docs/design/
+  system-layouts.md. Phase B (belt rings, HZ band, star colour) and C (activities by
+  proximity) are still to come.
+
+Assemble / rendezvous orders, 2026-12-24: campaign Phase 7. A fleet can now be told to
+  gather at a jump gate and hold there. Click a gate on the in-system map (or the sysbar
+  "Assemble at gate" button) and every selected group is given a point order targeting a
+  tight ring inside that gate's 15-ls zone, so they pack in near the centre where celestial
+  drift is negligible rather than scattering to some offset. Point orders gain a "Hold
+  station" / "Pass through" toggle in the order bar: a held point eases smoothly to a
+  genuine dead stop and then station-keeps on the thrusters against drift and gravity.
+  Fixed the flip-flop that plagued arrivals: braking is done on the omni thrusters (no 180
+  bow flip to point the main engine retro), the bow no longer swings to chase every micro-
+  correction and stays put once a group is stopped, and the hold uses a proportional slow-
+  down so a group settles instead of hunting - which also stops it burning ~70% of its fuel
+  oscillating on station. The velocity readout and vector arrow hold a steady heading when a
+  group is stopped. Jump arrivals now emerge together, stopped and holding, in a tight 3.5-ls
+  ring at the entry gate (and the staff's light-delayed picture shows them stopped at once)
+  instead of re-scattering to a wide formation; re-selecting the gate you are already holding
+  in no longer plans a wild brake-arc. Interface-only plus the point/hold steer primitive;
+  deterministic sim math is unchanged.
+
+Per-system bodies + activities, 2026-12-24: campaign Phase 6. Each system now shapes the
+  slow-sea sandbox to its own Traveller data instead of showing the whole solar system:
+  shapeSystem keeps the Sun, one terrestrial main world (chosen by a stable hash of the
+  system id, so systems differ and a system looks the same each visit) and as many gas
+  giants (Jupiter, Saturn, Uranus, Neptune) as the world has, with their moons; the rest
+  are pruned. Day-cost activities (campaign.md step 3) appear in the sysbar for what the
+  system offers: Skim fuel at a gas giant (2 days, fuel full, +2 supplies), Mine a belt
+  (3 days, +1 supply), Field repairs (4 days, +15% hull up to 70%), Dock at a friendly or
+  neutral A/B port (5 days, full repair, missiles and supplies). Raiding an enemy port is
+  a battle, still deferred. The sysbar carries a live Day / Supplies / Hull readout. Also
+  fixes the Phase 5 no-supply hull penalty, which used Math.round on a 0..1 fraction (a
+  no-op); it now subtracts 0.1 as intended. Interface-only; the Sim class is untouched.
+
+Jumping, 2026-12-24: campaign Phase 5. "Jump -> <name>" (armed within 15 ls of a gate)
+  jumps the fleet along that lane: it spends a day cost by jump length (1 hex 4, 2 hex 7,
+  long 10), spends one supply - or, with none left, takes it on empty tanks and every ship
+  loses 10% hull - advances the day, records the destination in the travelled route, sets
+  the entry lane (so you arrive at the gate pointing back the way you came), saves, and
+  drops you straight into the destination system at that entry gate (continuous traversal;
+  the star map underneath is kept in step). Reaching the goal ends the run with a "Home"
+  banner in the campaign HUD (win/replay polish is a later step). Verified in-browser (seed
+  12345): a full 12-jump Terra Nova -> Pixie run, arriving dead on each entry gate, the
+  no-supply hull penalty, the win banner, and save/Resume preserving the entry lane.
+
+In-system view + jump points, 2026-12-24: campaign Phase 4. Entering a system from the
+  star map ("Enter system", or a jump destination later) drops the fleet into the slow-sea
+  solar system (the battle block's solo sandbox) as the in-system view. One jump point per
+  neighbouring system is placed around the Sun at the real bearing to that neighbour
+  (hex direction on the map), at ~640 ls - the open Mars-Jupiter annulus so no planet
+  orbit fouls it - staggered in radius so near-parallel lanes stay apart. Each gate is a
+  labelled diamond with a 15-ls dashed arrival ring; the fleet arrives at its entry gate
+  facing inward (or below the Sun in the start system). A sysbar names the system and arms
+  "Jump -> <name>" when the flagship is within 15 ls of a gate; "Star map" returns. All
+  interface-only - the Sim class is untouched; window.game.beginSystem/leaveSystem drive it,
+  window.Campaign.enter wires the star-map side. Jumping (advancing the campaign) is next.
+
+Campaign state, 2026-12-24: campaign Phase 3. New campaign / Resume on the title card.
+  A seed picks a far-apart pair either side of the map - an enemy home to start from and
+  your home to reach, 8-12 jumps apart (Chronor->Regina as the fallback anchor). Carries
+  day, supplies (6, max 8), current system, the route visited and the fleet (26 ships with
+  hull, missiles and fuel). Saved to localStorage after every action, with Export/Import
+  (JSON) in the star-map bar. The map now shows your fleet's marker, the goal, the route
+  travelled and the lit jump lanes to reachable neighbours, with a campaign HUD. Still
+  separate from the battle block; window.Campaign drives it. Entering a system and jumping
+  are the next phases.
+
+Star map, 2026-12-24: campaign Phase 2. A full-screen Spinward Marches star map, in its
+  own script block and overlay, reading window.LF_MAP from data/map.js (built by
+  build-map.js from real Traveller data; see docs/design/campaign-plan.md). Systems at
+  their hex positions, lanes thin (long jumps dashed), cyan home / orange-red enemy /
+  grey neutral, icons for A/B starport, naval base, gas giant and belt. Pan (drag), zoom
+  (wheel), tap a system for its details and jumps-to-Regina. Chronor (enemy home) and
+  Regina (home) ringed. Opened by the Star map button on the title card; Close/Esc return.
+  Separate from the battle block, which is untouched; window.StarMap drives it.
+
+Solar system + settings, 2026-12-24: rule set 3 now holds the whole solar system.
+  - mkBodies() builds the Sun, the eight planets and their major moons (22 bodies) on
+    circular orbits - distances and radii compressed to a playable layout, the ordering
+    real. Gravity, orbits and slingshots all work against any of them. Every slow-sea
+    battle gets it, not just the sandbox.
+  - The planets are drawn from real equirectangular surface maps (assets/textures/, from
+    planetpixelemporium via threex.planets), baked once into a lit, limb-darkened disc,
+    with a Sun-lit terminator and rings for Saturn and Uranus. Nothing reads pixels back,
+    so it works opened straight off disk; a missing texture falls back to flat colour.
+  - A cog (top left) opens Settings: an orbit-speed dial (Sim.orbitMul, 1.0 = the natural
+    circular speed, carried in the tape so replays reproduce), and toggles for planet
+    textures and orbit lines for weaker machines. Saved in localStorage.
+  - The body picker is built from the real body list and wraps to hold all 22. The Sun's
+    "Close" ring (25 ls) is removed - at that height a Sun orbit was full cruise speed.
+  - The empty-sea camera frames your fleet with the inner system; zoom out for the giants.
+  - Orbit sense is fixed counter-clockwise (Sim.orbitDir -1), not "whichever way it swung".
+    The planets run clockwise about the Sun, and at the rings on offer a group's orbital
+    speed is close to a planet's own heliocentric speed; the clockwise (prograde) sense
+    cusped the world-frame path into a figure-8 and could even fail to capture, while the
+    counter-clockwise (retrograde) loop stays clean. Checked in Node: clockwise flung the
+    group out to 7500 ls; counter-clockwise holds the ring with zero self-crossings.
+
+Slingshot escape warning, 2026-12-24: the sling preview now reads the fly-by out.
+  - Ordering a slingshot reads back the body's escape speed at the planned pass distance
+    and the group's speed across the body. Under escape, it warns the body captures you
+    rather than flinging you clear (the "0.05c past Saturn came out at 0.02c" case - a
+    marginal, speed-bleeding pass). Clear of escape, it says whether the fly-by gains or
+    bleeds world speed, and nudges you to the other side of the body when it bleeds.
+    Readback only; no change to the simulation.
+
+Ghost-direction fix, 2026-12-24: forecast outlines pointed the wrong way.
+  - The hollow "where it will be" outlines were drawn along the formation's facing, the
+    way its nose points. That is right for a solid ship (it may be retro-burning nose-back
+    to brake, or holding shields to the enemy), but on a ghost it looked backwards: a
+    formation holding course while the Sun's gravity sped it up thrusts astern to hold
+    speed, so its facing points behind its travel. Ghost/forecast outlines now orient by
+    velocity - the way they are going - matching the speed arrow. Solid ships are unchanged.
+    Drawing only; the simulation and determinism are untouched.
+
+Split crash fix, 2026-12-24: splitting a formation made the picture throw and freeze.
+  - A split adds the new formations to sim.groups at once, but the flagship only learns
+    of them when their light arrives (the split-news handler backfills their intents and
+    rebuilds the cards). The intentions-drawing loop read intents[i].order before its
+    visibility check, so in that gap it dereferenced a formation it did not yet know and
+    threw - killing the animation frame, so the whole fleet vanished. It now reads
+    visibility first and skips a formation with no intent yet.
+
+v14 fixes, 2026-12-23: orbit, order popups, projection, and an empty-sea sandbox.
+  - Orbit now flies the formation in to the chosen body from any range and brakes onto
+    the ring, instead of only holding station once already there. Ordering Orbit from
+    across the system used to leave the fleet drifting nowhere near the body, because the
+    inward drift was clamped to half the orbital speed; it now falls in at the ordered
+    speed, decel-limited so it never overshoots into the body. Rule set 3 only.
+  - The order option popups (Order/Body/Distance/Pass/Form) rebuilt their buttons on
+    every 250 ms interface tick, which ate clicks whose press and release straddled a
+    rebuild. They now build once and later only relight the current choice.
+  - The planned-path projection therefore draws the full orbit approach (the forecast
+    reuses the fixed steering), so you can see where an orbit or slingshot leads.
+  - New "Empty sea" start option: your three formations and the solar system, no enemy,
+    always the slow sea - a sandbox for trying orbits and slingshots. outcome() returns
+    null (never ends unless you lose your own fleet); the enemy admiral is absent.
+
+v14, 2026-12-23: the start card split, and the light your changes travel by.
+  - The opening card is now only the New battle part (down to and including
+    "Watch a replay"), and the New button in the bar opens it. "How to play" has
+    moved into its own help card, opened by the ? button beside the title and
+    closed by its Close button. Keyboard input is ignored while either card is up.
+  - The battle card can be dismissed at any time - from the first moment, over the
+    battle that waits paused behind it - with its "Look at the map" button. New
+    opens it again.
+  - The Order, Body, Distance, Pass and Form controls are single icon buttons. Hover
+    (or tap, on a touch screen) opens a floating horizontal strip of options
+    under the bar, drawn over the map without pushing anything down. The
+    button shows what the picked formations are doing now, the strip
+    highlights it, and every option carries an icon and a tooltip.
+  - Light aid (interface only, the simulation is untouched): every change a
+    formation actually carries out - a new order, speed, pass edge, shape, a
+    formation braking or coming about on its own - sends an expanding pale ring
+    out from where it happened, travelling at c. When the ring passes an enemy
+    formation, that formation can now see the change: its card flashes, a pulse
+    marks it on the map, and the log says so. This is a teaching overlay like
+    Truth; it reads the simulation and never changes it.
+
+v13, 2026-12-26: a broken enemy fleet strikes its colours or runs, and the battle goes on.
+  - Rule set 3 only: a fleet broken to a quarter of its value gives up - the battle is
+    won with survivors. Those with 4 value or less strike their colours and drift
+    with engines cold; the rest run for the edge at the chase limit, and the enemy
+    admiral stops giving orders. Nobody ends the battle after that: the victory card
+    is now a short summary, Back to the map clears it, and you can keep exploring -
+    orbits, slingshots, chasing the runners, whatever. The silence of a won battle is
+    not itself an ending; only losing your own fleet is. Rule sets 1 and 2 keep the
+    old full-stop victory card and win conditions exactly as they were, bit for bit.
+  - SPLIT order: a formation can divide itself into 2 to 5 new formations (prompted
+    for the number), sharing the ships out as evenly as possible by class value.
+    The order travels by light like any other. The parts are named A, B, C...
+    Cards and order lists grow to match. Old tapes hold no split orders.
+  - The interface no longer assumes three friendly formations: cards, the Join and
+    Target lists and the number keys follow the real group list.
+  - Gravity rebalanced: the Sun's gm falls from 1.9 to 0.25. At 1.9 the Sun's pull
+    overcame even the chase limit within 169 ls - a formation that strayed in could
+    never burn out and drifted into it. Now no body can hold a ship past its own
+    safe-pass clearance: the Sun bends courses and swings slingshots, but never
+    swallows a fleet. (Rule set 3 recordings from v10-v12 replay differently after
+    this; rules 1 and 2 are untouched.)
+
+v12, 2026-12-23: rule set 3, step 5 - orders that know about gravity.
+  - COAST: engines cold, the bodies do the steering; fuel is untouched.
+  - ORBIT: circle a chosen body at Close/Near/Far distance, keeping whichever way
+    it already swung and easing in and out of the ring; a moving body carries its
+    orbiters with it, so one can circle the Moon around the Giant.
+  - SLINGSHOT: aim a pass a set distance past a body and fall through it with only
+    side-thrust - the speed the fall gives is kept, not fought.
+  - dodge(): every engine-driven order (course, point, attack, join) now feels the
+    bodies ahead; if the next few minutes' straight line would pass within twice a
+    body's radius, the aim bends to the tangent of that clearance circle. Enemy
+    admirals obey it too, though they are still blind to opportunity (step 6).
+  - The brief line now reads the plan back: closest approach past a body, the speed
+    the fall ends at, and a warning when the path runs into one.
+  Rule sets 1 and 2: no bodies, no such orders in any old tape - unchanged.
+
+v11, 2026-12-23: rule set 3, step 4 - the staff thinks in gravity.
+  - coastAll() runs every last-seen enemy state forward, engines idle, under the
+    bodies' gravity - one pass per formation, positions memoised, results sampled
+    every 10 s and reused wherever a guess is needed until new light arrives.
+    The best-guess outlines (guess), the red "could be here by now or by the time
+    your order lands" areas, the card speeds/positions and the camera fit all read
+    those coast paths instead of straight lines, so curved enemy tracks now show.
+    Past-history at() was already exact: history samples feel gravity as it happens.
+    Rule sets 1 and 2: no bodies, coastAll returns null, every guess stays a
+    straight line exactly as before - bit-for-bit unchanged.
+
+v10, 2026-12-23: rule set 3, step 3 - gravity.
+  - Every step each formation feels gm/d^2 from every body, summed, added to its
+    velocity, then it moves. Gravity costs no fuel and formations are pulled as one
+    point. A formation whose centre enters a body is destroyed at once - all its
+    hulls gone, with a line in the report naming the body. Missiles and light are
+    unaffected. The staff's forecast feels gravity too, so predicted paths curve.
+    Rule sets 1 and 2 never call this and remain bit-for-bit unchanged.
+
+v9, 2026-12-23: rule set 3, step 2 - the heavenly bodies.
+  - A sun sits fixed at (0, -400) with gm 1.9 and radius 12 ls. A gas giant (gm 0.1,
+    r 3) orbits it at 400 ls, a rocky world (gm 0.02, r 1.5) at 150 ls, and a moon
+    (gm 0.002, r 0.6) orbits the giant at 20 ls. Circular orbits, angular speed
+    sqrt(parent gm / orbit^3); bodyAt(body, t) gives any body's true position and
+    velocity at any time, parent's motion included. Start angles come from the seed;
+    no body may start within 60 ls of a formation. The map draws the bodies and
+    faint dashed orbit lines. Nothing feels their gravity yet - that is step 3.
+    Rule sets 1 and 2 have no bodies and remain bit-for-bit unchanged (verified).
+
+v8, 2026-12-23: rule set 3 - the slow sea. One new rule set holds all of steps 1 to 6;
+rule sets 1 and 2 keep their old speeds, and old recordings are untouched.
+  - Step 1, slow: start and default order speed 0.10c (was 0.30); slider 0.01 to
+    0.15c; chase cap 0.15c (was 0.42); enemy orders Rigid 0.13c, others 0.10c,
+    evasions 0.14c; fuel capacity 5c (was 10); "nearly out of fuel" for a draw is
+    below 0.1c (was 0.3); draw after 20,000 s without contact (was 9,000); fleets
+    start 800 ls either side of centre (was 1,200); time buttons Pause, 60x, 240x,
+    600x. Thrust, turning, weapons and the 0.2c accuracy limit are unchanged.
+  - Step 1b, tail-chase fix: at these speeds two attacking fleets can lock into a
+    parallel tail-chase at zero closing speed, and with match-braking neither ever
+    speeds up or breaks off - the battle just runs forever in contact. In rule set 3
+    only, a formation attacking an enemy that is neither opening nor closing and is
+    under 260 ls away lets go of its commit and chases at the 0.15c cap, which forces
+    a pass. Rule sets 1 and 2 are bit-for-bit unchanged (verified against v7).
+
+v7, 2026-12-22: interface rebuild in five steps (simcode untouched).
+  - Step 1, layout: the page is a full-screen CSS grid - command bar across the top,
+    my formations down the left, the map filling the middle, enemy formations down
+    the right. The bottom panel is gone; its order controls moved into the command
+    bar. No page scrolling; the canvas resizes with the window.
+  - Step 2, group cards: my cards stack in the left column showing class counts,
+    the current order, speed and bearing, light delay, shields, hulls and fuel;
+    a combined fleet is one card naming the groups in it. Enemy cards stack on the
+    right showing last-seen ships, speed, bearing and light delay; clicking one
+    while planning sets it as the target. The ship-list table and its button are gone.
+  - Step 3, command bar: one row with title, clock, status, time buttons, view
+    buttons, New battle, the order controls and Cancel/Send. When nothing is
+    selected the order controls dim instead of hiding, so the map never jumps.
+    The order summary (and replay commentary) is one line below the bar; Carry on
+    and Stop replay live in the bar.
+  - Step 3b: the bar stays one row whatever is selected - controls are smaller and
+    the order group scrolls sideways rather than wrapping if the window is narrow.
+  - Step 4, style: near-black with thin glowing lines; cyan for our side, orange-red
+    for the enemy, pale yellow for orders. Outlined buttons, notched cards with
+    corner brackets, tabular figures, and shields/hull/fuel as thin line gauges.
+  - Step 5, small screens: below 1000px the two side panels collapse and reopen
+    with My / Foes buttons in the bar; below 700px they slide over the map one at
+    a time, and buttons grow to 44px for fingers. The map always fills the screen.
+
+v6, 2026-12-22: combined ships are no longer counted twice.
+  - A transferred ship now carries the time it left its old formation. Formation
+    totals (end-screen "x of y", order-of-battle "of" counts, formation cards)
+    count a ship only while it belongs, so merging wings no longer inflates the
+    fleet total (26 ships stayed 26, not 42).
+
+v5, 2026-12-22: join fixes and multi-select.
+  - Fix: merge() marked the original ships dead before copying them, so every
+    transferred ship was born already lost - combining destroyed what it combined.
+    The copy now happens first. A merged formation keeps all its hulls.
+  - Shift-click a formation card to add or remove it from the selection; an order
+    then applies to every selected formation (clicking alone still replaces).
+  - A formation that has combined away no longer gets a card: it disappears from
+    the group buttons once the light of the transfer arrives.
+  - "Combine with" is available with several formations selected: each joins the
+    chosen one in turn. A formation you have selected cannot be the target.
+
+v4, 2026-12-22: the player can combine formations.
+  - New order type "join": a formation steams to another and, within about 6 ls,
+    its surviving ships transfer into it as one formation (slots re-sorted by class).
+    The emptied formation shows "Joined" once the light of the transfer arrives.
+  - Order panel: "Combine with" option when a single formation is selected.
+  - Ships gained a "joined" time so transfers stay hidden until their light arrives;
+    every per-formation ship count respects it. Old tapes contain no join orders,
+    so rule set 2 still replays them exactly; no new rule set needed.
+
+v3, 2026-12-22: rewritten build.
+  - Rule sets (RULES 1 and 2) so recorded battles keep the rules they were fought under.
+  - Replays: battles recorded as tapes (seed + foe + orders), last battle kept in
+    localStorage, built-in "Claude's battle" with per-order commentary. Deterministic
+    sim maths (det) so replays reproduce exactly across machines.
+  - Gunnery: the combined-speed accuracy limit applies to missiles and null fields too;
+    crews hold back missiles and grapeshot below 0.35 aim.
+  - Formations brake for the pass to 0.2c combined unless told to hold speed (match).
+  - Speed order: slider 0.02-0.40c with -/+ 0.01c steppers (replaces five fixed buttons).
+  - Synchronised orders: with several formations selected, one shared "act at" moment.
+  - Enemy AI brakes for passes and chooses its pass speed; evasions flown at 0.36c.
+
+v2, 2026-12-22: superseded experiment (separate file, no longer kept): accuracy threshold
+  moved from 0.6c to 0.2c, and a first speed slider. Not the direct ancestor of v3.
+
+v1, 2026-12-22: original prototype.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The Lost Fleet</title>
+<meta name="claude:search" content="A playable prototype of a space fleet battle game where nothing travels faster than light. The player is an admiral commanding three formations of triangle ships, sees every ship where it used to be, and sends orders that take minutes to arrive. Near-black tactical map with thin glowing cyan and orange lines, time compression, live velocity arrows, slow-motion passes, enemy admirals of rising skill, including one that learns, and battle replays with commentary. Also: fleet combat simulator, light-delay tactics, space wargame.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#060a10;--panel:rgba(9,16,24,.55);--line:#1d3648;--ink:#cfe3ee;--dim:#7d95a8;--own:#7fd7ff;--foe:#ff6a4d;--sig:#ffe9a8}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 Saira,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.02em;display:grid;grid-template-columns:220px minmax(0,1fr) 220px;grid-template-rows:auto minmax(0,1fr);overflow:hidden}
+button{font:inherit;font-size:13px;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:2px;min-height:32px;padding:2px 8px;cursor:pointer}
+button:hover{border-color:var(--own);color:#fff}
+button[aria-pressed=true]{background:rgba(127,215,255,.16);border-color:var(--own);color:var(--own);font-weight:600}
+button:disabled{opacity:.35;cursor:default}
+button:focus-visible{outline:2px solid var(--sig);outline-offset:1px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{grid-column:1/-1;display:flex;flex-direction:column;gap:4px;padding:7px 14px;background:transparent;border-bottom:1px solid var(--line)}
+.hrow{display:flex;flex-wrap:nowrap;align-items:center;gap:3px 8px;min-width:0}
+.hrow>*{flex:none}
+h1{font-size:16px;line-height:1.1;margin:0 6px 0 0;font-weight:700;color:var(--own);text-shadow:0 0 8px rgba(127,215,255,.4)}
+#clock{font-variant-numeric:tabular-nums;color:var(--dim);font-size:13px}
+#eta{color:var(--sig);flex:0 1 150px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
+.row{display:flex;gap:4px;flex-wrap:wrap}
+#mapbox{position:relative;min-height:200px}
+aside{background:var(--panel);padding:8px;overflow-y:auto;min-height:0}
+#left{border-right:1px solid var(--line)}#right{border-left:1px solid var(--line)}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
+#log{position:absolute;left:16px;bottom:10px;margin:0;padding:0;list-style:none;font-size:14px;pointer-events:none;max-width:min(80%,440px);text-shadow:0 1px 3px #060a10,0 0 8px #060a10}
+#log li.foe{color:var(--foe)}#log li.own{color:var(--own)}#log li.sig{color:var(--sig)}
+#tools{display:flex;gap:4px;flex:none}
+#foes{display:flex;flex-direction:column;gap:6px;color:var(--foe)}
+#groups svg{color:var(--own)}
+#panels{display:none}
+#card,#helpcard{position:fixed;z-index:9;inset:0;display:grid;place-items:center;padding:12px;overflow:auto;background:#060a10cc}
+#card[hidden],#helpcard[hidden]{display:none}
+#card>div,#helpcard>div{position:relative;background:#0a1420;border:1px solid var(--line);padding:20px 24px;max-width:600px;box-shadow:0 0 40px rgba(127,215,255,.07)}
+#card>div::before,#card>div::after,#helpcard>div::before,#helpcard>div::after{content:'';position:absolute;width:14px;height:14px;border-color:var(--own);opacity:.7}
+#card>div::before,#helpcard>div::before{top:-1px;left:-1px;border-top:2px solid;border-left:2px solid}
+#card>div::after,#helpcard>div::after{bottom:-1px;right:-1px;border-bottom:2px solid;border-right:2px solid}#card h3,#helpcard h3{margin:18px 0 6px;font-size:18px}#card li,#helpcard li{margin-bottom:4px}
+#card h2,#helpcard h2{font-size:32px;line-height:1.05;margin:0 0 10px}
+#card p,#helpcard p{margin:0 0 10px}#card ul,#helpcard ul{margin:0 0 14px;padding-left:20px}
+#card .row,#helpcard .row{gap:8px}#advlabel,#replabel{font-weight:600;margin:0 0 4px!important}#card #replabel{margin-top:16px!important}#admiral{margin-bottom:8px}#advice{min-height:3em;color:var(--dim)}#card .go,#helpcard .go{border-color:var(--own);color:var(--own);font-weight:600}#card .go:hover,#helpcard .go:hover{background:rgba(127,215,255,.15)}
+#card.summary #advlabel,#card.summary #admiral,#card.summary #advice,#card.summary .start,#card.summary #replabel,#card.summary #replays{display:none}
+#help{flex:none;width:24px;height:24px;min-height:0;padding:0;border-radius:50%;color:var(--dim);font-weight:600}
+#help:hover{color:var(--own);border-color:var(--own)}
+</style>
+<header id="hdr">
+  <div class="hrow">
+    <button id="cog" title="Settings" aria-label="Settings">⚙</button>
+    <div class="row" id="panels" role="group" aria-label="Panels">
+      <button id="pl" aria-pressed="false" title="My groups">My</button>
+      <button id="pr" aria-pressed="false" title="Enemy groups">Foes</button>
+    </div>
+    <h1>The Lost Fleet</h1>
+    <button id="help" title="How to play" aria-label="How to play">?</button>
+    <span id="clock">0:00:00</span>
+    <span id="eta"></span>
+    <div class="row" id="rates" role="group" aria-label="Time compression"></div>
+    <div class="row" id="tools">
+      <button id="cam" aria-pressed="true" title="Automatic camera">Cam</button>
+      <button id="slow" aria-pressed="true" title="Automatic slow-motion near contact">Slow</button>
+      <button id="best" aria-pressed="true" title="Best-guess outlines of where formations are now">Guess</button>
+      <button id="truth" aria-pressed="false" title="Draw outlines at real present positions">Truth</button>
+      <button id="again" title="Start a new battle">New</button>
+    </div>
+    <div id="orders" class="dim">
+      <fieldset><legend>Target</legend><div class="row" id="target"></div></fieldset>
+      <fieldset id="speedset"><legend>Speed <output id="speedval" for="speed"></output></legend><div class="row"><button id="slower" aria-label="Slower by 0.01c">−</button><input type="range" id="speed" min="0.02" max="0.40" step="0.01"><button id="faster" aria-label="Faster by 0.01c">+</button></div></fieldset>
+      <fieldset><legend>Closing</legend><div class="row" id="match"></div></fieldset>
+      <fieldset id="holdset"><legend>Arrival</legend><div class="row" id="hold"></div></fieldset>
+      <fieldset id="combs"><legend>Join</legend><div class="row" id="join"></div></fieldset>
+      <fieldset id="splits"><legend>Split</legend><div class="row" id="split"></div></fieldset>
+      <fieldset id="maneuvers"><legend>Order</legend><div class="row" id="kind"></div></fieldset>
+      <fieldset id="bodieset"><legend>Body</legend><div class="row" id="body"></div></fieldset>
+      <fieldset id="distset"><legend>Distance</legend><div class="row" id="dist"></div></fieldset>
+      <fieldset id="timing"><legend>Act</legend><div class="row" id="sync"></div></fieldset>
+      <fieldset><legend>Pass</legend><div class="row" id="pass"></div></fieldset>
+      <fieldset><legend>Form</legend><div class="row" id="shape"></div></fieldset>
+    </div>
+    <div class="row" id="cmds"><button id="cancel">Cancel</button><button id="send">Send</button></div>
+  </div>
+  <p id="brief"></p>
+</header>
+<div id="popup" hidden><div class="row" id="poprow"></div></div>
+<div id="settings" hidden>
+  <div class="panel">
+    <h2>Settings</h2>
+    <label>Orbit speed <output id="orbval"></output><input type="range" id="orbspeed" min="0.2" max="2" step="0.1"></label>
+    <p class="hint">How fast a formation circles once in orbit. 1.0 is the natural speed; lower reads as a gentle, "normal" orbit. Applies to the slow sea.</p>
+    <label><input type="checkbox" id="settex"> Planet textures</label>
+    <label><input type="checkbox" id="setspin"> Spin the planets</label>
+    <label><input type="checkbox" id="setorb"> Orbit lines</label>
+    <p class="hint">Turn textures or spin off for a lighter picture on a slow machine.</p>
+    <button id="setclose">Done</button>
+  </div>
+</div>
+<aside id="left"><div id="groups"></div></aside>
+<div id="mapbox">
+  <canvas id="map" aria-label="Tactical map. Click empty space to set a course, click an enemy formation to attack it."></canvas>
+  <ul id="log" aria-live="polite"></ul>
+  <style>
+  #sysbar{position:fixed;left:50%;bottom:54px;transform:translateX(-50%);z-index:40;display:flex;align-items:center;gap:10px;max-width:94vw;flex-wrap:wrap;justify-content:center;background:#070d14;border:1px solid var(--line);border-radius:4px;padding:8px 12px;box-shadow:0 2px 14px rgba(0,0,0,.6);font-family:Saira,system-ui,sans-serif}
+  #sysbar .lab{color:var(--dim);font-size:12px}
+  #sysbar b{color:var(--sig);font-weight:600;letter-spacing:.03em}
+  #sysbar #sysinfo{color:var(--dim);font-size:12px;border-left:1px solid var(--line);padding-left:10px}
+  #sysbar #sysacts{display:flex;gap:6px}
+  #sysbar button{background:#0c1824;border:1px solid var(--line);color:var(--ink);font:inherit;font-size:13px;padding:6px 10px;border-radius:2px;cursor:pointer;white-space:nowrap}
+  #sysbar button:hover:not(:disabled){border-color:var(--own);color:var(--own)}
+  #sysbar button:disabled{opacity:.4;cursor:default}
+  #sysbar button.act{font-size:12px;padding:5px 9px}
+  #sysbar #sysjump:not(:disabled){border-color:var(--sig);color:var(--sig)}
+  </style>
+  <div id="sysbar" hidden>
+    <span class="lab">System</span> <b id="sysname"></b>
+    <span id="sysinfo"></span>
+    <span id="sysacts"></span>
+    <button id="sysrally">Assemble at gate</button>
+    <button id="sysjump" disabled>Fly to a jump point</button>
+    <button id="sysmap">Star map</button>
+  </div>
+  <div id="card"><div>
+    <h2 id="ctitle">You are seeing the past</h2>
+    <div id="cbody">
+    <p>You command three formations from the flagship in your main body. Every ship on the map is drawn where its light left it. The minutes beside it, and on the rings, are its distance in light travel, so they are also how old your view is. Arrows show each formation's speed and heading, as you see them now.</p>
+    </div>
+    <p id="advlabel">Enemy admiral</p>
+    <div class="row" id="admiral" role="group" aria-labelledby="advlabel"></div>
+    <p id="advice"></p>
+    <div class="row start"><button id="newton" aria-pressed="true" title="Rule set 3: the slow sea - 0.10c cruise, less fuel, longer battles. Off means rule set 2, as before.">Slow sea</button><button class="go" data-sc="even">Even fight</button><button class="go" data-sc="hard">Outnumbered</button><button class="go" data-sc="solo" title="No enemy: just your three formations and the solar system, for trying orbits and slingshots. Always the slow sea.">Empty sea</button><button id="forget" hidden>Reset the learner</button></div>
+    <div class="row"><button id="review" hidden>Look at the map</button></div>
+    <p id="camplabel">Campaign — trapped behind enemy lines; bring the fleet home</p>
+    <div class="row"><button id="newcamp" class="go" title="Start a new campaign from a random enemy home system">New campaign</button><button id="resumecamp" class="go" hidden title="Resume your saved campaign">Resume</button><button id="tomap" title="Browse the Spinward Marches star map">Browse map</button></div>
+    <p id="replabel">Watch a replay</p>
+    <div class="row" id="replays"><button data-rep="claude">Claude's battle (earlier rules)</button><button data-rep="last" id="mine" hidden>Your last battle</button></div>
+  </div></div>
+</div>
+<div id="helpcard" hidden><div>
+    <h2>How to play</h2>
+    <ul>
+      <li>To give an order: pick a formation, choose a target or click the map for a course, set a speed, then press Send. Time stops while you plan.</li>
+      <li>Orders travel at light speed. Solid ships are what you see. Outlined ships are your staff's best guess of where everyone is now or, while you plan, where they will be when the order arrives.</li>
+      <li>With a target, a formation steers by its own eyes, which are fresher than yours. With a course, it goes where you said.</li>
+      <li>To change course a formation swings in place, then burns its engines, drifting on its old path until the new one takes over. Triangles show where bows point, arrows where they are going.</li>
+      <li>The red shading is where an enemy could be by now, or by the time your order arrives.</li>
+      <li>To concentrate your guns: pick a formation and combine it with another. The chosen formation steams across and the ships form one body when they meet. A big formation brings every gun to bear at once, but gives the enemy more to aim at.</li>
+      <li>About three minutes before contact a formation commits and holds its course. After that only you can change its run. If the enemy swerves, send a new attack order, or evade.</li>
+      <li>The enemy commits too. Swerve late and they learn of it when there is no time left to answer.</li>
+      <li>Hitting one edge brings your whole formation against a few of their ships. </li>
+      <li>Speed ruins aim. Up to 0.2c combined, gunners are at their best. At 0.4c half the shots miss their mark, and above 0.56c nearly all do. Travel fast, then brake for the fight.</li>
+      <li>With All selected, orders can take effect together, at the moment the last formation receives them.</li>
+      <li>A formation can split into 2 to 5 fresh formations, sharing its ships out as evenly as possible. Each part takes its own orders.</li>
+      <li>Break the enemy fleet in the slow sea and they strike their colours or run. The battle is yours: close the card and explore the system.</li>
+      <li>A pale ring expands from every change your formations make. The enemy sees the change when the ring reaches them - their card flashes.</li>
+    </ul>
+    <div class="row"><button id="helpclose" class="go">Close</button></div>
+</div></div>
+<style>
+#groups{display:flex;flex-direction:column;gap:6px}
+#groups button,#foes button{width:100%;text-align:left;padding:7px 9px;line-height:1.35;background:var(--panel);border:1px solid var(--line);border-radius:2px;position:relative;clip-path:polygon(12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%,0 12px)}
+#groups b{display:block;font-size:15px}
+#groups small{display:block;font-size:13px;opacity:.85}
+#groups svg{display:block;width:100%;height:18px;margin:3px 0}
+#groups button[aria-pressed=true]{background:rgba(127,215,255,.07);border-color:var(--own);box-shadow:inset 0 0 18px rgba(127,215,255,.12)}
+#foes{display:flex;flex-direction:column;gap:6px;color:var(--foe)}
+#foes b{display:block;font-size:14px}
+#foes small{display:block;font-size:13px;opacity:.85}#foes svg{display:block;width:100%;height:18px;margin:3px 0}
+#foes svg{color:var(--foe)}
+#foes button[aria-pressed=true]{background:rgba(255,106,77,.07);border-color:var(--foe)}
+#foes button.sees{border-color:var(--sig);box-shadow:0 0 10px rgba(255,233,168,.28)}
+#groups .gauge{display:inline-flex;align-items:center;gap:4px;margin:0 10px 0 0;font-size:13px;color:var(--ink)}
+#groups .gauge em{font-style:normal;color:var(--dim)}
+#groups .gauge i{position:relative;display:inline-block;width:44px;height:3px;background:#14283a}
+#groups .gauge b{position:absolute;left:0;top:0;bottom:0;background:var(--own);box-shadow:0 0 6px rgba(127,215,255,.7)}
+#orders{display:flex;flex-wrap:nowrap;gap:3px 10px;flex:0 1 auto;min-width:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;padding-bottom:2px}#orders::-webkit-scrollbar{display:none}#timing[hidden]{display:none}#orders.dim{opacity:.3;pointer-events:none}
+#speed{width:104px;height:30px;margin:0;accent-color:var(--own)}#speedval{color:var(--ink);font-weight:600;font-size:13px}#orders button{font-size:13px;padding:2px 6px}
+#orders .popbtn{display:inline-flex;align-items:center;justify-content:center;min-width:46px;min-height:28px;padding:2px 7px;color:var(--ink)}
+#orders .popbtn svg{width:19px;height:19px}
+#orders .popbtn.set{color:var(--own)}#orders .popbtn:disabled{opacity:.4}
+#orders .popbtn[aria-expanded="true"]{border-color:var(--own);background:rgba(127,215,255,.1)}
+#popup{position:fixed;z-index:8;background:#0a1420f6;border:1px solid var(--line);border-radius:3px;padding:7px 9px;
+      box-shadow:0 8px 28px rgba(0,0,0,.55),inset 0 0 24px rgba(127,215,255,.06)}
+#popup .row{gap:7px;flex-wrap:wrap;max-width:min(92vw,520px);max-height:62vh;overflow-y:auto}
+#popup button{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:56px;padding:5px 7px}
+#popup button svg{width:22px;height:22px;color:var(--dim)}
+#popup button small{font-size:11px;color:var(--dim)}
+#popup button:hover{border-color:var(--own)}
+#popup button[aria-pressed="true"]{background:rgba(127,215,255,.12);border-color:var(--own)}
+#popup button[aria-pressed="true"] svg,#popup button[aria-pressed="true"] small{color:var(--own)}
+#popup button:disabled{opacity:.3;pointer-events:none}
+#cog{font-size:15px;line-height:1;padding:3px 7px}
+#settings[hidden]{display:none}
+#settings{position:fixed;inset:0;z-index:12;background:#030609cc;display:flex;align-items:center;justify-content:center}
+#settings .panel{background:#0a1420;border:1px solid var(--line);border-radius:5px;padding:16px 18px;width:min(92vw,340px);display:flex;flex-direction:column;gap:9px;box-shadow:0 10px 40px #000a}
+#settings h2{margin:0 0 2px;font-size:16px;color:var(--own)}
+#settings label{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink)}
+#settings input[type=range]{flex:1}
+#settings .hint{margin:0 0 2px;font-size:11px;color:var(--dim)}
+#settings #setclose{align-self:flex-end;margin-top:2px;border-color:var(--sig);color:var(--sig)}
+#orders legend{padding:0 0 2px;font-size:13px;color:var(--dim)}
+#orders fieldset{border:0;margin:0;padding:0;white-space:nowrap;flex:none}
+#cmds{display:flex;gap:5px;margin-left:auto;flex:none}
+#brief{margin:0;min-height:1.5em;font-size:13px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#send{border-color:var(--sig);color:var(--sig);font-weight:700;padding:2px 12px}
+@media(max-width:600px){#log li:not(:nth-last-child(-n+2)){display:none}#groups button,#foes button{padding:6px}#groups b{font-size:14px}h1{font-size:15px}}
+#splits[hidden]{display:none}
+@media(max-width:1000px){
+  body{--lw:0px;--rw:0px;grid-template-columns:var(--lw) minmax(0,1fr) var(--rw)}
+  body.openL{--lw:190px}body.openR{--rw:190px}
+  #left,#right{display:none}body.openL #left,body.openR #right{display:block}
+  #panels{display:flex}
+  button{min-height:44px;padding:4px 10px}#speed{height:40px}
+}
+@media(max-width:700px){
+  body{grid-template-columns:minmax(0,1fr)}
+  #left,#right{display:block;position:fixed;top:var(--hh,96px);bottom:0;width:min(78vw,300px);z-index:6;background:#0a1420fa;transform:translateX(-110%);transition:transform .18s}
+  #right{transform:translateX(110%)}
+  body.openL #left,body.openR #right{transform:none}
+}
+</style>
+<aside id="right"><div id="foes"></div></aside>
+
+<script id="simcode">
