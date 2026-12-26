@@ -73,7 +73,7 @@ function hold(rt) {              // stop at a recorded order and show its foreca
 }
 function begin(sc, rec, fleet) {
   const L = adm === 4; show = rec ? {...rec, k:0, cur:null} : null; const foe = rec ? rec.foe : L ? {skill:war.skill, habit:war.habit, seen:war.seen, learns:true} : {skill:ADMIRALS[adm][1]}, seed = rec ? rec.seed : Math.floor(Math.random()*2**32);
-  const rs = rec ? rec.rules || 1 : sc === 'solo' ? 3 : ($('newton').getAttribute('aria-pressed') === 'true' ? 3 : 2);   // the sandbox is always the slow sea - gravity only exists there
+  const rs = rec ? rec.rules || 1 : sc === 'solo' ? 3 : ($('newton').getAttribute('aria-pressed') === 'true' ? 4 : 2);   // slow sea -> rule 4 (out-of-reach ending, Step 0.5); open sea -> rule 2; the sandbox stays rule 3 (gravity, no ending)
   tape = {rules:rs, scenario:sc, seed, foe:{...foe}, orders:[]}; sim = new Sim(sc, seed, foe, rs, fleet); coastT = -1e9; coastP = null;
   sim.orbitMul = rec ? (rec.orbitMul || 1) : settings.orbitMul; tape.orbitMul = sim.orbitMul;   // kept in the tape so a replay orbits exactly as recorded
   BODN = sim.bodies.map(b => b.name === 'Sun' ? 'the Sun' : b.name);
@@ -537,18 +537,38 @@ $('best').onclick = () => { guessing = !guessing; $('best').setAttribute('aria-p
 $('truth').onclick = () => { truth = !truth; $('truth').setAttribute('aria-pressed', truth); };
 $('help').onclick = () => { $('helpcard').hidden = false; };
 $('helpclose').onclick = () => { $('helpcard').hidden = true; };
-$('again').onclick = () => { setRate(0); if (!over) saveTape(); $('review').hidden = false; $('review').textContent = 'Back to the map'; advise(); $('ctitle').textContent = 'New battle'; $('cbody').innerHTML = show ? '<p>Starting something new ends the replay.</p>' : '<p>Starting again ends the current battle.</p>'; $('card').classList.remove('summary'); $('card').hidden = false; };
+// Back to the main menu: pause, keep any replay lesson, and if a campaign system is live, bank + save + tear it
+// down first so a single battle can never touch it. The paused battle stays behind "Back to the map".
+function showMenu() {
+  $('setupcard').hidden = true; $('card').classList.remove('summary');
+  $('ctitle').textContent = 'The Lost Fleet';
+  $('cbody').innerHTML = '<p>You command a fleet trapped behind enemy lines. You see only old light, and your orders travel no faster. Bring the fleet home.</p>';
+  $('review').hidden = false; $('review').textContent = 'Back to the map'; advise(); $('card').hidden = false;
+}
+$('again').onclick = () => { setRate(0); if (!over && !campaignSys) saveTape();
+  if (sim && sim.ai[1] && sim.ai[1].learns && !over && sim.t && !show) { const B = sim.ai[1]; war = {...war, skill:B.skill, habit:B.habit, seen:B.seen}; keep(); }
+  if (campaignSys && window.Campaign && window.Campaign.leaveToMenu) window.Campaign.leaveToMenu();   // preserve the campaign; clear the in-system state
+  showMenu(); };
 $('forget').onclick = () => { war = FRESH(); keep(); advise(); };
 $('review').onclick = () => { $('card').hidden = true; };
-$('tomenu').onclick = () => { $('card').classList.remove('summary'); $('review').textContent = 'Back to the map'; $('ctitle').textContent = 'The Lost Fleet'; $('cbody').innerHTML = '<p>Start a new battle, carry on or begin a campaign, or watch a replay.</p>'; advise(); };
-$('card').onclick = e => { const b = e.target.closest('[data-sc],[data-rep]'); if (!b) return; const rec = b.dataset.rep ? b.dataset.rep === 'last' ? lastTape() : CLAUDES : null; if (b.dataset.rep && !rec) return; $('card').hidden = true; if (!over) saveTape();
-  if (sim.ai[1] && sim.ai[1].learns && !over && sim.t && !show) { const B = sim.ai[1]; war = {...war, skill:B.skill, habit:B.habit, seen:B.seen}; keep(); }   // lessons from an abandoned battle still count
-  begin(rec ? rec.scenario : b.dataset.sc, rec); $('log').innerHTML = '';
+$('tomenu').onclick = () => showMenu();
+$('tosetup').onclick = () => { $('card').hidden = true; advise(); $('setupcard').hidden = false; };
+$('setupback').onclick = () => { $('setupcard').hidden = true; $('card').hidden = false; };
+let matchSc = 'even';   // the single-battle match setting (even / hard), chosen on the setup card
+$('setmatch').onclick = e => { const b = e.target.closest('[data-mt]'); if (!b) return; matchSc = b.dataset.mt; for (const x of $('setmatch').children) x.setAttribute('aria-pressed', x === b); };
+$('startbattle').onclick = () => startBattle(matchSc, null);
+// start (or replay) a battle: tear down the menu, carry any lesson from an abandoned battle, then begin
+function startBattle(sc, rec) {
+  $('card').hidden = true; $('setupcard').hidden = true; if (!over) saveTape();
+  if (sim && sim.ai[1] && sim.ai[1].learns && !over && sim.t && !show) { const B = sim.ai[1]; war = {...war, skill:B.skill, habit:B.habit, seen:B.seen}; keep(); }   // lessons from an abandoned battle still count
+  begin(sc, rec); $('log').innerHTML = '';
   if (sim.solo) say('The system is yours. No enemy - try orbits and slingshots.', 'sig');
   else say('Enemy fleet sighted. That light is '+mmss((seen.find(p => p.g.side) || seen[0]).age)+' old.', 'foe');
-  setRate(60); };
+  setRate(60);
+}
+$('card').onclick = e => { const b = e.target.closest('[data-sc],[data-rep]'); if (!b) return; const rec = b.dataset.rep ? b.dataset.rep === 'last' ? lastTape() : CLAUDES : null; if (b.dataset.rep && !rec) return; startBattle(rec ? rec.scenario : b.dataset.sc, rec); };
 addEventListener('keydown', e => {
-  if (e.ctrlKey || e.metaKey || e.altKey || !$('card').hidden || !$('helpcard').hidden) return;
+  if (e.ctrlKey || e.metaKey || e.altKey || !$('card').hidden || !$('helpcard').hidden || !$('setupcard').hidden) return;
   if (e.key === ' ') { e.preventDefault(); setRate(rate ? 0 : pre); }
   else if (e.key === 'Enter' && !['BUTTON','SELECT'].includes(e.target.tagName)) command(); else if (e.key === 'Escape') { if (pop) closePop(); else if (!show) choose([]); }
   else if (/^[1-9]$/.test(e.key)) pickGroup(myIds()[+e.key-1], e.shiftKey); else if (e.key === 'a') pickGroup('all');
@@ -919,6 +939,8 @@ function frame(rt) {
   if (rt-uiAt > 250) {
     uiAt = rt; etaT = contact(); ui();
     const lv = sim.ai[1] ? LEVEL(sim.ai[1].skill) : 0; if (sim.ai[1] && sim.ai[1].learns && lv > told && !show) { told = lv; say(['','The enemy has stopped charging straight in.','The enemy is massing and feinting now.','The enemy has your measure. Break your habits.'][lv], 'sig'); } $('clock').textContent = hms(view.t);
+    const dl = !over && sim.disengageLeft ? sim.disengageLeft() : null;   // the break-off countdown, shown by the clock while the enemy is out of reach (Step 0.5)
+    const oc = $('offclk'); if (oc) { oc.hidden = dl == null; if (dl != null) oc.textContent = '\u23f3 breaking off ' + mmss(dl); }
     $('eta').textContent = rate === 0 && !over ? (show && show.cur ? 'Replay: an order is about to go out.' : held ? 'Paused while you plan.' : 'Paused. You can still give orders.') : why || (etaT < 1e5 ? 'Contact in about '+mmss(etaT) : '');
     const res = !over && sim.t ? sim.outcome(0) : null;
     if (res === 'won' && !show && sim.rules > 2) {   // the broken fleet gives up; the battle does not stop - the system is yours
@@ -940,7 +962,7 @@ function frame(rt) {
       if (!show) saveTape();
       if (sim.ai[1].learns && !show) { const B = sim.ai[1], was = LEVEL(war.skill); war = {skill:Math.min(1, B.skill+(over === 'won' ? .07 : 0)), habit:B.habit*.7, seen:B.seen*.7, fought:war.fought+1}; keep(); adm = 4;
         const is = LEVEL(war.skill); after = ` <strong>${is > was ? 'Their admiral has gone from '+ADMIRALS[was][0].toLowerCase()+' to '+ADMIRALS[is][0].toLowerCase()+'.' : 'Their admiral is still '+ADMIRALS[is][0].toLowerCase()+(war.skill < 1 ? ', but learning.' : ', and knows your habits.')}</strong>`; }
-      advise(); rate = 0; ui(); $('ctitle').textContent = over === 'won' ? 'The enemy fleet is broken' : over === 'draw' ? 'The fleets break off' : 'Your fleet is broken';
+      advise(); rate = 0; ui(); $('ctitle').textContent = over === 'won' ? 'The enemy fleet is broken' : over === 'draw' ? (sim.R.disengage ? 'The enemy is out of reach' : 'The fleets break off') : 'Your fleet is broken';
       $('cbody').innerHTML = `<p>${show && show.who ? 'That was Claude\'s battle, with' : show ? 'That was your last battle. You had' : 'You have'} ${left(0)} of ${all(0)} ships left. The enemy has ${left(1)} of ${all(1)}, as far as you can see. The battle took ${mmss(sim.t)}.${after}</p>`;
       $('review').hidden = false; $('review').textContent = 'Look at the map'; $('card').classList.add('summary'); $('card').hidden = false;
     }
@@ -948,7 +970,7 @@ function frame(rt) {
   requestAnimationFrame(frame);
 }
 const ro = new ResizeObserver(() => { const b = cv.getBoundingClientRect(); W = b.width; H = b.height; dpr = Math.min(2, devicePixelRatio||1); cv.width = W*dpr; cv.height = H*dpr; if (sim && auto) fit(1); });ro.observe(cv);
-$('mine').hidden = !lastTape(); advise(); begin('even'); $('review').hidden = false; $('review').textContent = 'Look at the map'; requestAnimationFrame(frame);
+$('mine').hidden = !lastTape(); advise(); begin('solo'); $('review').hidden = false; $('review').textContent = 'Back to the map'; requestAnimationFrame(frame);   // boot: an idle sandbox sits behind the main menu, so no battle is waiting until the player picks a door
 $('newton').onclick = () => $('newton').setAttribute('aria-pressed', $('newton').getAttribute('aria-pressed') !== 'true');
 new ResizeObserver(([e]) => document.body.style.setProperty('--hh', e.target.offsetHeight+'px')).observe($('hdr'));
 for (const [b,cls] of [['pl','openL'],['pr','openR']]) $(b).onclick = () => $(b).setAttribute('aria-pressed', document.body.classList.toggle(cls));

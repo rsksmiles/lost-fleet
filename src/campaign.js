@@ -310,6 +310,10 @@ function enterSystem(id, note) {
   lastBankT = 0;                                     // a fresh in-system session starts at sim time 0; nothing banked yet
 }
 function backToMap() { reconcileFormations(); bankTime(); if (window.game && window.game.leaveSystem) window.game.leaveSystem(); save(); setCampaign(camp); openView(camp.pos); }
+// Leave a live campaign system for the main menu (the bar's Menu button): carry losses/wear into the roster,
+// bank the time, tear the system down and save — so the campaign is preserved and resumable, untouched by any
+// single battle started from the menu. Does not open the star map (the menu card takes over).
+function leaveToMenu() { if (camp) { reconcileFormations(); bankTime(); if (window.game && window.game.leaveSystem) window.game.leaveSystem(); save(); } hide(); }
 // Phase 5 — jump out of the current system to a lane neighbour
 function jumpTo(dest) {
   if (!camp || !(adj.get(camp.pos) || []).includes(dest)) { backToMap(); return; }
@@ -333,5 +337,5 @@ addEventListener('beforeunload', autosave); addEventListener('pagehide', autosav
 refreshButtons();
 
 window.StarMap = { show, hide, openOver, draw, setRoute: ids => { route = ids || []; draw(); }, select: id => showInfo(byId.get(id)), MAP, toHome };
-window.Campaign = { create: newCampaign, resume, load: loadSaved, save, export: exportCampaign, enter: enterSystem, get state() { return camp; }, setCampaign };
+window.Campaign = { create: newCampaign, resume, load: loadSaved, save, export: exportCampaign, enter: enterSystem, leaveToMenu, get state() { return camp; }, setCampaign };
 }

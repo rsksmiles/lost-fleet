@@ -13,3 +13,4 @@ const CLASSES = {
 const FACING = [1.3, 1, .5, 1];   // shield strength: bow, starboard, stern, port
 const LANCE = 3, GRAPE = 1.5, NULLF = .6, MISSILE = 60;
 const COMMIT = 170;            // seconds before contact when a formation stops correcting its aim
+const CLOSE_EPS = 2e-3;        // c: enemy velocity toward your fleet above this counts as "closing" — it, or re-entering MISSILE range, resets the break-off clock (Step 0.5 out-of-reach ending)

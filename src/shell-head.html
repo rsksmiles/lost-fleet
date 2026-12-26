@@ -1,6 +1,19 @@
 <!DOCTYPE html>
 <!--
-The Lost Fleet — change history (newest first). Current version: 30.
+The Lost Fleet — change history (newest first). Current version: 31.
+
+Step 0.5 — the reflow, 2026-12-26: the opening screen is now two clear doors. The main menu leads with
+  Campaign (New / Resume / Browse the map) and Single battle (Set up a battle), with Practice (Empty sea,
+  Quick duel) and replays below; picking "Set up a battle" opens a separate setup card (sea, enemy admiral,
+  even/outnumbered, then Start). On boot an idle sandbox sits behind the menu instead of a battle waiting. The
+  bar's "New" is now "Menu": it returns to the main menu, and from inside a campaign system it banks, saves and
+  tears the system down first, so a single battle can never touch a saved campaign. New rule set 4 (the slow
+  sea, as rule 3) replaces the timer-draw with an "out of reach" ending: the fight ends by disengagement only
+  when every enemy is beyond gunnery range and none is closing, counted down by a visible break-off clock next
+  to the game clock that resets only when the enemy turns back — your own chase never resets it. Rules 1-3 keep
+  their old endings bit-for-bit, so recordings and the golden tests are unchanged. Also fixed a latent CSS bug
+  where the #sysbar id rule beat the [hidden] attribute, so the in-system bar never truly hid. Design brief:
+  docs/design/game-flow.md.
 
 Leaner end-of-battle card and a Quick duel, 2026-12-26: when a battle ends the card now shows only the two
   exits that make sense - Back to the map (carry on, or look at the final light) and a new Main menu button -
@@ -515,6 +528,7 @@ header{grid-column:1/-1;display:flex;flex-direction:column;gap:4px;padding:7px 1
 h1{font-size:16px;line-height:1.1;margin:0 6px 0 0;font-weight:700;color:var(--own);text-shadow:0 0 8px rgba(127,215,255,.4)}
 #clock{font-variant-numeric:tabular-nums;color:var(--dim);font-size:13px}
 #eta{color:var(--sig);flex:0 1 150px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
+#offclk{color:var(--sig);font-variant-numeric:tabular-nums;font-size:13px;white-space:nowrap}
 .row{display:flex;gap:4px;flex-wrap:wrap}
 #mapbox{position:relative;min-height:200px}
 aside{background:var(--panel);padding:8px;overflow-y:auto;min-height:0}
@@ -535,7 +549,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor
 #card h2,#helpcard h2{font-size:32px;line-height:1.05;margin:0 0 10px}
 #card p,#helpcard p{margin:0 0 10px}#card ul,#helpcard ul{margin:0 0 14px;padding-left:20px}
 #card .row,#helpcard .row{gap:8px}#advlabel,#replabel{font-weight:600;margin:0 0 4px!important}#card #replabel{margin-top:16px!important}#admiral{margin-bottom:8px}#advice{min-height:3em;color:var(--dim)}#card .go,#helpcard .go{border-color:var(--own);color:var(--own);font-weight:600}#card .go:hover,#helpcard .go:hover{background:rgba(127,215,255,.15)}
-#card.summary #advlabel,#card.summary #admiral,#card.summary #advice,#card.summary .start,#card.summary #replabel,#card.summary #replays,#card.summary #camplabel,#card.summary #camprow{display:none}
+#card.summary #doors,#card.summary #replabel,#card.summary #replays{display:none}
 #tomenu{display:none}#card.summary #tomenu{display:inline-block}#card.summary #endrow button{border-color:var(--own);color:var(--own);font-weight:600}
 #help{flex:none;width:24px;height:24px;min-height:0;padding:0;border-radius:50%;color:var(--dim);font-weight:600}
 #help:hover{color:var(--own);border-color:var(--own)}
@@ -550,6 +564,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor
     <h1>The Lost Fleet</h1>
     <button id="help" title="How to play" aria-label="How to play">?</button>
     <span id="clock">0:00:00</span>
+    <span id="offclk" hidden></span>
     <span id="eta"></span>
     <div class="row" id="rates" role="group" aria-label="Time compression"></div>
     <div class="row" id="tools">
@@ -557,7 +572,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor
       <button id="slow" aria-pressed="true" title="Automatic slow-motion near contact">Slow</button>
       <button id="best" aria-pressed="true" title="Best-guess outlines of where formations are now">Guess</button>
       <button id="truth" aria-pressed="false" title="Draw outlines at real present positions">Truth</button>
-      <button id="again" title="Start a new battle">New</button>
+      <button id="again" title="Back to the main menu">Menu</button>
     </div>
     <div id="orders" class="dim">
       <fieldset><legend>Target</legend><div class="row" id="target"></div></fieldset>
@@ -596,6 +611,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor
   <ul id="log" aria-live="polite"></ul>
   <style>
   #sysbar{position:fixed;left:50%;bottom:54px;transform:translateX(-50%);z-index:40;display:flex;align-items:center;gap:10px;max-width:94vw;flex-wrap:wrap;justify-content:center;background:#070d14;border:1px solid var(--line);border-radius:4px;padding:8px 12px;box-shadow:0 2px 14px rgba(0,0,0,.6);font-family:Saira,system-ui,sans-serif}
+  #sysbar[hidden]{display:none}   /* the #sysbar id rule above beats the bare [hidden] attribute, so it must be hidden explicitly */
   #sysbar .lab{color:var(--dim);font-size:12px}
   #sysbar b{color:var(--sig);font-weight:600;letter-spacing:.03em}
   #sysbar #sysinfo{color:var(--dim);font-size:12px;border-left:1px solid var(--line);padding-left:10px}
@@ -615,19 +631,27 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor
     <button id="sysmap">Star map</button>
   </div>
   <div id="card"><div>
-    <h2 id="ctitle">You are seeing the past</h2>
+    <h2 id="ctitle">The Lost Fleet</h2>
     <div id="cbody">
-    <p>You command three formations from the flagship in your main body. Every ship on the map is drawn where its light left it. The minutes beside it, and on the rings, are its distance in light travel, so they are also how old your view is. Arrows show each formation's speed and heading, as you see them now.</p>
+    <p>You command a fleet trapped behind enemy lines. You see only old light, and your orders travel no faster. Bring the fleet home.</p>
     </div>
-    <p id="advlabel">Enemy admiral</p>
-    <div class="row" id="admiral" role="group" aria-labelledby="advlabel"></div>
-    <p id="advice"></p>
-    <div class="row start"><button id="newton" aria-pressed="true" title="Rule set 3: the slow sea - 0.10c cruise, less fuel, longer battles. Off means rule set 2, as before.">Slow sea</button><button class="go" data-sc="even">Even fight</button><button class="go" data-sc="hard">Outnumbered</button><button class="go" data-sc="solo" title="No enemy: just your three formations and the solar system, for trying orbits and slingshots. Always the slow sea.">Empty sea</button><button class="go" data-sc="demo" title="A quick skirmish for testing: your full fleet against a single enemy group.">Quick duel</button><button id="forget" hidden>Reset the learner</button></div>
+    <div class="doors" id="doors">
+      <div class="door">
+        <h3>Campaign</h3>
+        <p>Fight your way home, system by system. Your losses, damage and days carry across every battle. Saved as you go.</p>
+        <button id="resumecamp" class="go" hidden title="Resume your saved campaign">Resume</button>
+        <button id="newcamp" class="go" title="Start a new campaign from a random enemy home system">New campaign</button>
+        <button id="tomap" title="Browse the Spinward Marches star map">Browse the map</button>
+      </div>
+      <div class="door">
+        <h3>Single battle</h3>
+        <p>One stand-up fight, set up fresh. Played any time; it changes nothing in a saved campaign.</p>
+        <button id="tosetup" class="go">Set up a battle</button>
+      </div>
+    </div>
+    <p id="replabel">Practice &amp; replays</p>
+    <div class="row" id="replays"><button data-sc="solo" title="No enemy: just your three formations and the solar system, for trying orbits and slingshots.">Empty sea</button><button data-sc="demo" title="A quick skirmish: your full fleet against a single enemy group.">Quick duel</button><button data-rep="last" id="mine" hidden>Your last battle</button><button data-rep="claude">Claude's battle</button></div>
     <div class="row" id="endrow"><button id="review" hidden>Look at the map</button><button id="tomenu">Main menu</button></div>
-    <p id="camplabel">Campaign — trapped behind enemy lines; bring the fleet home</p>
-    <div class="row" id="camprow"><button id="newcamp" class="go" title="Start a new campaign from a random enemy home system">New campaign</button><button id="resumecamp" class="go" hidden title="Resume your saved campaign">Resume</button><button id="tomap" title="Browse the Spinward Marches star map">Browse map</button></div>
-    <p id="replabel">Watch a replay</p>
-    <div class="row" id="replays"><button data-rep="claude">Claude's battle (earlier rules)</button><button data-rep="last" id="mine" hidden>Your last battle</button></div>
   </div></div>
 </div>
 <div id="helpcard" hidden><div>
@@ -649,6 +673,39 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor
       <li>A pale ring expands from every change your formations make. The enemy sees the change when the ring reaches them - their card flashes.</li>
     </ul>
     <div class="row"><button id="helpclose" class="go">Close</button></div>
+</div></div>
+<style>
+#setupcard{position:fixed;z-index:9;inset:0;display:grid;place-items:center;padding:12px;overflow:auto;background:#060a10cc}
+#setupcard[hidden]{display:none}
+#setupcard>div{position:relative;background:#0a1420;border:1px solid var(--line);padding:20px 24px;max-width:560px;box-shadow:0 0 40px rgba(127,215,255,.07)}
+#setupcard>div::before,#setupcard>div::after{content:'';position:absolute;width:14px;height:14px;border-color:var(--own);opacity:.7}
+#setupcard>div::before{top:-1px;left:-1px;border-top:2px solid;border-left:2px solid}
+#setupcard>div::after{bottom:-1px;right:-1px;border-bottom:2px solid;border-right:2px solid}
+#setupcard h2{font-size:28px;line-height:1.05;margin:0 0 12px}
+#setupcard .setlabel{font-weight:600;margin:14px 0 5px;color:var(--dim);font-size:13px;letter-spacing:.04em;text-transform:uppercase}
+#setupcard .row{gap:8px;flex-wrap:wrap;align-items:center}
+#setupcard .hint{color:var(--dim);font-size:12px}
+#setupcard #advice{min-height:3em;color:var(--dim);margin:6px 0}
+#setupcard .go{border-color:var(--own);color:var(--own);font-weight:600}
+#setupcard .go:hover{background:rgba(127,215,255,.15)}
+#setupcmds{margin-top:18px}
+.doors{display:flex;gap:14px;margin:6px 0 16px;flex-wrap:wrap}
+.door{flex:1 1 220px;border:1px solid var(--line);border-radius:3px;padding:14px 16px;display:flex;flex-direction:column;gap:9px}
+.door h3{margin:0;font-size:18px;color:var(--own)}
+.door p{margin:0 0 4px;color:var(--dim);font-size:13px;flex:1}
+.door button{width:100%}
+</style>
+<div id="setupcard" hidden><div>
+    <h2>Set up a battle</h2>
+    <p class="setlabel">Sea</p>
+    <div class="row"><button id="newton" aria-pressed="true" title="The slow sea: 0.10c cruise, less fuel, longer battles. Off means the open sea, faster, as before.">Slow sea</button><span class="hint">Off: the open sea — faster ships, as before.</span></div>
+    <p class="setlabel" id="advlabel">Enemy admiral</p>
+    <div class="row" id="admiral" role="group" aria-labelledby="advlabel"></div>
+    <p id="advice"></p>
+    <div class="row"><button id="forget" hidden>Reset the learner</button></div>
+    <p class="setlabel">The fight</p>
+    <div class="row" id="setmatch"><button data-mt="even" class="go" aria-pressed="true">Even fight</button><button data-mt="hard">Outnumbered</button></div>
+    <div class="row" id="setupcmds"><button id="startbattle" class="go">Start battle</button><button id="setupback">Back</button></div>
 </div></div>
 <style>
 #groups{display:flex;flex-direction:column;gap:6px}

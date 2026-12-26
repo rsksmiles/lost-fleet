@@ -50,6 +50,9 @@ const RULES = {
   2:{limit:.2, fall:2.5, lance:[5,3], grape:25, nul:40, v0:.3, x0:1200, chase:.42, fuel:10, low:.3,  draw:9000,  a0:.2,  a1:.3,  ev:.36},
   3:{limit:.2, fall:2.5, lance:[5,3], grape:25, nul:40, v0:.1, x0:800,  chase:.15, fuel:5,  low:.1,  draw:20000, a0:.13, a1:.1,  ev:.14}
 };
+// Rule set 4 (Step 0.5): the slow sea exactly as rule 3, but with the "out of reach" ending in place of the
+// timer-based draw — the fight ends by disengagement only when the enemy is truly beyond reach (Sim.trackReach).
+RULES[4] = {...RULES[3], disengage:true, offclock:1800};   // offclock: seconds the enemy must stay out of reach and not closing before the battle ends (tunable)
 const wrap = a => det.atan2(det.sin(a), det.cos(a));
 
 function slot(shape, i) {         // [forward, right] in light-seconds
@@ -82,6 +85,7 @@ class Sim {
     this.orbitDir = -1;  // orbit sense: -1 is counter-clockwise on screen. Planets run clockwise about the Sun, so a retrograde loop keeps the world path clean; the other way cusps into a figure-8 when the orbit speed is near the planet's own
     this.bodies = this.rules > 2 ? this.mkBodies() : [];
     this.routed = -1e9; this.live = true;   // the broken fleet (rule set 3); forecast clones are not live
+    this.offSince = -1;   // Step 0.5: sim time the enemy went out of reach (break-off clock), or -1 while in reach
   }
   rnd() { let a = this.seed = (this.seed+0x6D2B79F5)|0; a = Math.imul(a^a>>>15, 1|a); a = a+Math.imul(a^a>>>7, 61|a)^a; return ((a^a>>>14)>>>0)/4294967296; }
   add(side,name,x,y,h,list) {
@@ -727,7 +731,30 @@ class Sim {
       if (this.t%20 === 0) for (const s of g.ships) if (s.dead > this.t) for (let i=0;i<4;i++) s.sh[i] = Math.min(FACING[i]*s.c.sh, s.sh[i]+FACING[i]*s.c.sh/45);
     }
     this.fight();
+    if (this.R.disengage) this.trackReach();   // Step 0.5: advance the break-off clock (disengage rule sets only; step() is otherwise unchanged, so rules 1-3 replay bit-for-bit)
     if (this.t%SAMPLE === 0) for (const g of this.groups) if (g.hist[g.hist.length-1].t < this.t) this.record(g);
+  }
+  // Step 0.5: the enemy is "out of reach" when every living enemy formation is beyond gunnery range of every one
+  // of yours AND none is closing on your fleet. While that holds the break-off clock runs; it resets only when an
+  // enemy re-engages (comes back into range, or turns/burns toward you) — never because you give chase.
+  trackReach() {
+    const mine = this.groups.filter(g => !g.side && this.alive(g));
+    const foe  = this.groups.filter(g =>  g.side && this.alive(g));
+    if (!mine.length || !foe.length) { this.offSince = -1; return; }
+    let off = true;
+    for (const e of foe) {
+      let nd = 1e9, nm = mine[0];
+      for (const m of mine) { const d = det.hypot(e.x-m.x, e.y-m.y); if (d < nd) { nd = d; nm = m; } }
+      const dx = nm.x-e.x, dy = nm.y-e.y, dd = det.hypot(dx,dy) || 1;
+      const closing = (e.vx*dx + e.vy*dy)/dd > CLOSE_EPS;   // the enemy's own motion carries it toward your fleet
+      if (nd <= MISSILE || closing) { off = false; break; }  // in gunnery reach of one of yours, or coming at you
+    }
+    if (off) { if (this.offSince < 0) this.offSince = this.t; }
+    else this.offSince = -1;
+  }
+  disengageLeft() {             // seconds left on the break-off countdown, or null when it is not running
+    if (!this.R.disengage || this.offSince < 0 || this.routed > -1e8) return null;
+    return Math.max(0, this.R.offclock - (this.t - this.offSince));
   }
   spent(side) {                 // no fuel left to turn and nobody close
     const live = this.groups.filter(g => this.alive(g)), mine = live.filter(g => g.side === side), foe = live.filter(g => g.side !== side);
@@ -740,6 +767,8 @@ class Sim {
     if (this.solo) return null;   // sandbox: nothing to beat, so it only ends if you lose your own fleet
     const left = s => this.sum(s, g => this.see(g,f.x,f.y).t)/this.value0[s];
     if (this.routed > -1e8) return left(side) <= .25 ? 'lost' : null;   // decided: the winner may stay and look around, but losing your own fleet still ends it
+    if (this.R.disengage)   // Step 0.5: no timer draw; disengagement ends it only once the break-off clock expires
+      return left(1-side) <= .25 ? 'won' : left(side) <= .25 ? 'lost' : (this.offSince >= 0 && this.t - this.offSince >= this.R.offclock) ? 'draw' : null;
     return left(1-side) <= .25 ? 'won' : left(side) <= .25 ? 'lost' : this.spent(side) ? 'draw' : null;
   }
 }

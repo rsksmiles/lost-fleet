@@ -1,6 +1,19 @@
 <!DOCTYPE html>
 <!--
-The Lost Fleet — change history (newest first). Current version: 30.
+The Lost Fleet — change history (newest first). Current version: 31.
+
+Step 0.5 — the reflow, 2026-12-26: the opening screen is now two clear doors. The main menu leads with
+  Campaign (New / Resume / Browse the map) and Single battle (Set up a battle), with Practice (Empty sea,
+  Quick duel) and replays below; picking "Set up a battle" opens a separate setup card (sea, enemy admiral,
+  even/outnumbered, then Start). On boot an idle sandbox sits behind the menu instead of a battle waiting. The
+  bar's "New" is now "Menu": it returns to the main menu, and from inside a campaign system it banks, saves and
+  tears the system down first, so a single battle can never touch a saved campaign. New rule set 4 (the slow
+  sea, as rule 3) replaces the timer-draw with an "out of reach" ending: the fight ends by disengagement only
+  when every enemy is beyond gunnery range and none is closing, counted down by a visible break-off clock next
+  to the game clock that resets only when the enemy turns back — your own chase never resets it. Rules 1-3 keep
+  their old endings bit-for-bit, so recordings and the golden tests are unchanged. Also fixed a latent CSS bug
+  where the #sysbar id rule beat the [hidden] attribute, so the in-system bar never truly hid. Design brief:
+  docs/design/game-flow.md.
 
 Leaner end-of-battle card and a Quick duel, 2026-12-26: when a battle ends the card now shows only the two
   exits that make sense - Back to the map (carry on, or look at the final light) and a new Main menu button -
@@ -515,6 +528,7 @@ header{grid-column:1/-1;display:flex;flex-direction:column;gap:4px;padding:7px 1
 h1{font-size:16px;line-height:1.1;margin:0 6px 0 0;font-weight:700;color:var(--own);text-shadow:0 0 8px rgba(127,215,255,.4)}
 #clock{font-variant-numeric:tabular-nums;color:var(--dim);font-size:13px}
 #eta{color:var(--sig);flex:0 1 150px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
+#offclk{color:var(--sig);font-variant-numeric:tabular-nums;font-size:13px;white-space:nowrap}
 .row{display:flex;gap:4px;flex-wrap:wrap}
 #mapbox{position:relative;min-height:200px}
 aside{background:var(--panel);padding:8px;overflow-y:auto;min-height:0}
@@ -535,7 +549,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor
 #card h2,#helpcard h2{font-size:32px;line-height:1.05;margin:0 0 10px}
 #card p,#helpcard p{margin:0 0 10px}#card ul,#helpcard ul{margin:0 0 14px;padding-left:20px}
 #card .row,#helpcard .row{gap:8px}#advlabel,#replabel{font-weight:600;margin:0 0 4px!important}#card #replabel{margin-top:16px!important}#admiral{margin-bottom:8px}#advice{min-height:3em;color:var(--dim)}#card .go,#helpcard .go{border-color:var(--own);color:var(--own);font-weight:600}#card .go:hover,#helpcard .go:hover{background:rgba(127,215,255,.15)}
-#card.summary #advlabel,#card.summary #admiral,#card.summary #advice,#card.summary .start,#card.summary #replabel,#card.summary #replays,#card.summary #camplabel,#card.summary #camprow{display:none}
+#card.summary #doors,#card.summary #replabel,#card.summary #replays{display:none}
 #tomenu{display:none}#card.summary #tomenu{display:inline-block}#card.summary #endrow button{border-color:var(--own);color:var(--own);font-weight:600}
 #help{flex:none;width:24px;height:24px;min-height:0;padding:0;border-radius:50%;color:var(--dim);font-weight:600}
 #help:hover{color:var(--own);border-color:var(--own)}
@@ -550,6 +564,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor
     <h1>The Lost Fleet</h1>
     <button id="help" title="How to play" aria-label="How to play">?</button>
     <span id="clock">0:00:00</span>
+    <span id="offclk" hidden></span>
     <span id="eta"></span>
     <div class="row" id="rates" role="group" aria-label="Time compression"></div>
     <div class="row" id="tools">
@@ -557,7 +572,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor
       <button id="slow" aria-pressed="true" title="Automatic slow-motion near contact">Slow</button>
       <button id="best" aria-pressed="true" title="Best-guess outlines of where formations are now">Guess</button>
       <button id="truth" aria-pressed="false" title="Draw outlines at real present positions">Truth</button>
-      <button id="again" title="Start a new battle">New</button>
+      <button id="again" title="Back to the main menu">Menu</button>
     </div>
     <div id="orders" class="dim">
       <fieldset><legend>Target</legend><div class="row" id="target"></div></fieldset>
@@ -596,6 +611,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor
   <ul id="log" aria-live="polite"></ul>
   <style>
   #sysbar{position:fixed;left:50%;bottom:54px;transform:translateX(-50%);z-index:40;display:flex;align-items:center;gap:10px;max-width:94vw;flex-wrap:wrap;justify-content:center;background:#070d14;border:1px solid var(--line);border-radius:4px;padding:8px 12px;box-shadow:0 2px 14px rgba(0,0,0,.6);font-family:Saira,system-ui,sans-serif}
+  #sysbar[hidden]{display:none}   /* the #sysbar id rule above beats the bare [hidden] attribute, so it must be hidden explicitly */
   #sysbar .lab{color:var(--dim);font-size:12px}
   #sysbar b{color:var(--sig);font-weight:600;letter-spacing:.03em}
   #sysbar #sysinfo{color:var(--dim);font-size:12px;border-left:1px solid var(--line);padding-left:10px}
@@ -615,19 +631,27 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor
     <button id="sysmap">Star map</button>
   </div>
   <div id="card"><div>
-    <h2 id="ctitle">You are seeing the past</h2>
+    <h2 id="ctitle">The Lost Fleet</h2>
     <div id="cbody">
-    <p>You command three formations from the flagship in your main body. Every ship on the map is drawn where its light left it. The minutes beside it, and on the rings, are its distance in light travel, so they are also how old your view is. Arrows show each formation's speed and heading, as you see them now.</p>
+    <p>You command a fleet trapped behind enemy lines. You see only old light, and your orders travel no faster. Bring the fleet home.</p>
     </div>
-    <p id="advlabel">Enemy admiral</p>
-    <div class="row" id="admiral" role="group" aria-labelledby="advlabel"></div>
-    <p id="advice"></p>
-    <div class="row start"><button id="newton" aria-pressed="true" title="Rule set 3: the slow sea - 0.10c cruise, less fuel, longer battles. Off means rule set 2, as before.">Slow sea</button><button class="go" data-sc="even">Even fight</button><button class="go" data-sc="hard">Outnumbered</button><button class="go" data-sc="solo" title="No enemy: just your three formations and the solar system, for trying orbits and slingshots. Always the slow sea.">Empty sea</button><button class="go" data-sc="demo" title="A quick skirmish for testing: your full fleet against a single enemy group.">Quick duel</button><button id="forget" hidden>Reset the learner</button></div>
+    <div class="doors" id="doors">
+      <div class="door">
+        <h3>Campaign</h3>
+        <p>Fight your way home, system by system. Your losses, damage and days carry across every battle. Saved as you go.</p>
+        <button id="resumecamp" class="go" hidden title="Resume your saved campaign">Resume</button>
+        <button id="newcamp" class="go" title="Start a new campaign from a random enemy home system">New campaign</button>
+        <button id="tomap" title="Browse the Spinward Marches star map">Browse the map</button>
+      </div>
+      <div class="door">
+        <h3>Single battle</h3>
+        <p>One stand-up fight, set up fresh. Played any time; it changes nothing in a saved campaign.</p>
+        <button id="tosetup" class="go">Set up a battle</button>
+      </div>
+    </div>
+    <p id="replabel">Practice &amp; replays</p>
+    <div class="row" id="replays"><button data-sc="solo" title="No enemy: just your three formations and the solar system, for trying orbits and slingshots.">Empty sea</button><button data-sc="demo" title="A quick skirmish: your full fleet against a single enemy group.">Quick duel</button><button data-rep="last" id="mine" hidden>Your last battle</button><button data-rep="claude">Claude's battle</button></div>
     <div class="row" id="endrow"><button id="review" hidden>Look at the map</button><button id="tomenu">Main menu</button></div>
-    <p id="camplabel">Campaign — trapped behind enemy lines; bring the fleet home</p>
-    <div class="row" id="camprow"><button id="newcamp" class="go" title="Start a new campaign from a random enemy home system">New campaign</button><button id="resumecamp" class="go" hidden title="Resume your saved campaign">Resume</button><button id="tomap" title="Browse the Spinward Marches star map">Browse map</button></div>
-    <p id="replabel">Watch a replay</p>
-    <div class="row" id="replays"><button data-rep="claude">Claude's battle (earlier rules)</button><button data-rep="last" id="mine" hidden>Your last battle</button></div>
   </div></div>
 </div>
 <div id="helpcard" hidden><div>
@@ -649,6 +673,39 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor
       <li>A pale ring expands from every change your formations make. The enemy sees the change when the ring reaches them - their card flashes.</li>
     </ul>
     <div class="row"><button id="helpclose" class="go">Close</button></div>
+</div></div>
+<style>
+#setupcard{position:fixed;z-index:9;inset:0;display:grid;place-items:center;padding:12px;overflow:auto;background:#060a10cc}
+#setupcard[hidden]{display:none}
+#setupcard>div{position:relative;background:#0a1420;border:1px solid var(--line);padding:20px 24px;max-width:560px;box-shadow:0 0 40px rgba(127,215,255,.07)}
+#setupcard>div::before,#setupcard>div::after{content:'';position:absolute;width:14px;height:14px;border-color:var(--own);opacity:.7}
+#setupcard>div::before{top:-1px;left:-1px;border-top:2px solid;border-left:2px solid}
+#setupcard>div::after{bottom:-1px;right:-1px;border-bottom:2px solid;border-right:2px solid}
+#setupcard h2{font-size:28px;line-height:1.05;margin:0 0 12px}
+#setupcard .setlabel{font-weight:600;margin:14px 0 5px;color:var(--dim);font-size:13px;letter-spacing:.04em;text-transform:uppercase}
+#setupcard .row{gap:8px;flex-wrap:wrap;align-items:center}
+#setupcard .hint{color:var(--dim);font-size:12px}
+#setupcard #advice{min-height:3em;color:var(--dim);margin:6px 0}
+#setupcard .go{border-color:var(--own);color:var(--own);font-weight:600}
+#setupcard .go:hover{background:rgba(127,215,255,.15)}
+#setupcmds{margin-top:18px}
+.doors{display:flex;gap:14px;margin:6px 0 16px;flex-wrap:wrap}
+.door{flex:1 1 220px;border:1px solid var(--line);border-radius:3px;padding:14px 16px;display:flex;flex-direction:column;gap:9px}
+.door h3{margin:0;font-size:18px;color:var(--own)}
+.door p{margin:0 0 4px;color:var(--dim);font-size:13px;flex:1}
+.door button{width:100%}
+</style>
+<div id="setupcard" hidden><div>
+    <h2>Set up a battle</h2>
+    <p class="setlabel">Sea</p>
+    <div class="row"><button id="newton" aria-pressed="true" title="The slow sea: 0.10c cruise, less fuel, longer battles. Off means the open sea, faster, as before.">Slow sea</button><span class="hint">Off: the open sea — faster ships, as before.</span></div>
+    <p class="setlabel" id="advlabel">Enemy admiral</p>
+    <div class="row" id="admiral" role="group" aria-labelledby="advlabel"></div>
+    <p id="advice"></p>
+    <div class="row"><button id="forget" hidden>Reset the learner</button></div>
+    <p class="setlabel">The fight</p>
+    <div class="row" id="setmatch"><button data-mt="even" class="go" aria-pressed="true">Even fight</button><button data-mt="hard">Outnumbered</button></div>
+    <div class="row" id="setupcmds"><button id="startbattle" class="go">Start battle</button><button id="setupback">Back</button></div>
 </div></div>
 <style>
 #groups{display:flex;flex-direction:column;gap:6px}
@@ -731,6 +788,7 @@ const CLASSES = {
 const FACING = [1.3, 1, .5, 1];   // shield strength: bow, starboard, stern, port
 const LANCE = 3, GRAPE = 1.5, NULLF = .6, MISSILE = 60;
 const COMMIT = 170;            // seconds before contact when a formation stops correcting its aim
+const CLOSE_EPS = 2e-3;        // c: enemy velocity toward your fleet above this counts as "closing" — it, or re-entering MISSILE range, resets the break-off clock (Step 0.5 out-of-reach ending)
 // Portable sine, cosine, arctangent and hypotenuse (after Sun's fdlibm). Browsers round these
 // differently in the last digit, which would send a recorded battle down another path.
 const det = (() => {
@@ -783,6 +841,9 @@ const RULES = {
   2:{limit:.2, fall:2.5, lance:[5,3], grape:25, nul:40, v0:.3, x0:1200, chase:.42, fuel:10, low:.3,  draw:9000,  a0:.2,  a1:.3,  ev:.36},
   3:{limit:.2, fall:2.5, lance:[5,3], grape:25, nul:40, v0:.1, x0:800,  chase:.15, fuel:5,  low:.1,  draw:20000, a0:.13, a1:.1,  ev:.14}
 };
+// Rule set 4 (Step 0.5): the slow sea exactly as rule 3, but with the "out of reach" ending in place of the
+// timer-based draw — the fight ends by disengagement only when the enemy is truly beyond reach (Sim.trackReach).
+RULES[4] = {...RULES[3], disengage:true, offclock:1800};   // offclock: seconds the enemy must stay out of reach and not closing before the battle ends (tunable)
 const wrap = a => det.atan2(det.sin(a), det.cos(a));
 
 function slot(shape, i) {         // [forward, right] in light-seconds
@@ -815,6 +876,7 @@ class Sim {
     this.orbitDir = -1;  // orbit sense: -1 is counter-clockwise on screen. Planets run clockwise about the Sun, so a retrograde loop keeps the world path clean; the other way cusps into a figure-8 when the orbit speed is near the planet's own
     this.bodies = this.rules > 2 ? this.mkBodies() : [];
     this.routed = -1e9; this.live = true;   // the broken fleet (rule set 3); forecast clones are not live
+    this.offSince = -1;   // Step 0.5: sim time the enemy went out of reach (break-off clock), or -1 while in reach
   }
   rnd() { let a = this.seed = (this.seed+0x6D2B79F5)|0; a = Math.imul(a^a>>>15, 1|a); a = a+Math.imul(a^a>>>7, 61|a)^a; return ((a^a>>>14)>>>0)/4294967296; }
   add(side,name,x,y,h,list) {
@@ -1460,7 +1522,30 @@ class Sim {
       if (this.t%20 === 0) for (const s of g.ships) if (s.dead > this.t) for (let i=0;i<4;i++) s.sh[i] = Math.min(FACING[i]*s.c.sh, s.sh[i]+FACING[i]*s.c.sh/45);
     }
     this.fight();
+    if (this.R.disengage) this.trackReach();   // Step 0.5: advance the break-off clock (disengage rule sets only; step() is otherwise unchanged, so rules 1-3 replay bit-for-bit)
     if (this.t%SAMPLE === 0) for (const g of this.groups) if (g.hist[g.hist.length-1].t < this.t) this.record(g);
+  }
+  // Step 0.5: the enemy is "out of reach" when every living enemy formation is beyond gunnery range of every one
+  // of yours AND none is closing on your fleet. While that holds the break-off clock runs; it resets only when an
+  // enemy re-engages (comes back into range, or turns/burns toward you) — never because you give chase.
+  trackReach() {
+    const mine = this.groups.filter(g => !g.side && this.alive(g));
+    const foe  = this.groups.filter(g =>  g.side && this.alive(g));
+    if (!mine.length || !foe.length) { this.offSince = -1; return; }
+    let off = true;
+    for (const e of foe) {
+      let nd = 1e9, nm = mine[0];
+      for (const m of mine) { const d = det.hypot(e.x-m.x, e.y-m.y); if (d < nd) { nd = d; nm = m; } }
+      const dx = nm.x-e.x, dy = nm.y-e.y, dd = det.hypot(dx,dy) || 1;
+      const closing = (e.vx*dx + e.vy*dy)/dd > CLOSE_EPS;   // the enemy's own motion carries it toward your fleet
+      if (nd <= MISSILE || closing) { off = false; break; }  // in gunnery reach of one of yours, or coming at you
+    }
+    if (off) { if (this.offSince < 0) this.offSince = this.t; }
+    else this.offSince = -1;
+  }
+  disengageLeft() {             // seconds left on the break-off countdown, or null when it is not running
+    if (!this.R.disengage || this.offSince < 0 || this.routed > -1e8) return null;
+    return Math.max(0, this.R.offclock - (this.t - this.offSince));
   }
   spent(side) {                 // no fuel left to turn and nobody close
     const live = this.groups.filter(g => this.alive(g)), mine = live.filter(g => g.side === side), foe = live.filter(g => g.side !== side);
@@ -1473,6 +1558,8 @@ class Sim {
     if (this.solo) return null;   // sandbox: nothing to beat, so it only ends if you lose your own fleet
     const left = s => this.sum(s, g => this.see(g,f.x,f.y).t)/this.value0[s];
     if (this.routed > -1e8) return left(side) <= .25 ? 'lost' : null;   // decided: the winner may stay and look around, but losing your own fleet still ends it
+    if (this.R.disengage)   // Step 0.5: no timer draw; disengagement ends it only once the break-off clock expires
+      return left(1-side) <= .25 ? 'won' : left(side) <= .25 ? 'lost' : (this.offSince >= 0 && this.t - this.offSince >= this.R.offclock) ? 'draw' : null;
     return left(1-side) <= .25 ? 'won' : left(side) <= .25 ? 'lost' : this.spent(side) ? 'draw' : null;
   }
 }
@@ -1554,7 +1641,7 @@ function hold(rt) {              // stop at a recorded order and show its foreca
 }
 function begin(sc, rec, fleet) {
   const L = adm === 4; show = rec ? {...rec, k:0, cur:null} : null; const foe = rec ? rec.foe : L ? {skill:war.skill, habit:war.habit, seen:war.seen, learns:true} : {skill:ADMIRALS[adm][1]}, seed = rec ? rec.seed : Math.floor(Math.random()*2**32);
-  const rs = rec ? rec.rules || 1 : sc === 'solo' ? 3 : ($('newton').getAttribute('aria-pressed') === 'true' ? 3 : 2);   // the sandbox is always the slow sea - gravity only exists there
+  const rs = rec ? rec.rules || 1 : sc === 'solo' ? 3 : ($('newton').getAttribute('aria-pressed') === 'true' ? 4 : 2);   // slow sea -> rule 4 (out-of-reach ending, Step 0.5); open sea -> rule 2; the sandbox stays rule 3 (gravity, no ending)
   tape = {rules:rs, scenario:sc, seed, foe:{...foe}, orders:[]}; sim = new Sim(sc, seed, foe, rs, fleet); coastT = -1e9; coastP = null;
   sim.orbitMul = rec ? (rec.orbitMul || 1) : settings.orbitMul; tape.orbitMul = sim.orbitMul;   // kept in the tape so a replay orbits exactly as recorded
   BODN = sim.bodies.map(b => b.name === 'Sun' ? 'the Sun' : b.name);
@@ -2018,18 +2105,38 @@ $('best').onclick = () => { guessing = !guessing; $('best').setAttribute('aria-p
 $('truth').onclick = () => { truth = !truth; $('truth').setAttribute('aria-pressed', truth); };
 $('help').onclick = () => { $('helpcard').hidden = false; };
 $('helpclose').onclick = () => { $('helpcard').hidden = true; };
-$('again').onclick = () => { setRate(0); if (!over) saveTape(); $('review').hidden = false; $('review').textContent = 'Back to the map'; advise(); $('ctitle').textContent = 'New battle'; $('cbody').innerHTML = show ? '<p>Starting something new ends the replay.</p>' : '<p>Starting again ends the current battle.</p>'; $('card').classList.remove('summary'); $('card').hidden = false; };
+// Back to the main menu: pause, keep any replay lesson, and if a campaign system is live, bank + save + tear it
+// down first so a single battle can never touch it. The paused battle stays behind "Back to the map".
+function showMenu() {
+  $('setupcard').hidden = true; $('card').classList.remove('summary');
+  $('ctitle').textContent = 'The Lost Fleet';
+  $('cbody').innerHTML = '<p>You command a fleet trapped behind enemy lines. You see only old light, and your orders travel no faster. Bring the fleet home.</p>';
+  $('review').hidden = false; $('review').textContent = 'Back to the map'; advise(); $('card').hidden = false;
+}
+$('again').onclick = () => { setRate(0); if (!over && !campaignSys) saveTape();
+  if (sim && sim.ai[1] && sim.ai[1].learns && !over && sim.t && !show) { const B = sim.ai[1]; war = {...war, skill:B.skill, habit:B.habit, seen:B.seen}; keep(); }
+  if (campaignSys && window.Campaign && window.Campaign.leaveToMenu) window.Campaign.leaveToMenu();   // preserve the campaign; clear the in-system state
+  showMenu(); };
 $('forget').onclick = () => { war = FRESH(); keep(); advise(); };
 $('review').onclick = () => { $('card').hidden = true; };
-$('tomenu').onclick = () => { $('card').classList.remove('summary'); $('review').textContent = 'Back to the map'; $('ctitle').textContent = 'The Lost Fleet'; $('cbody').innerHTML = '<p>Start a new battle, carry on or begin a campaign, or watch a replay.</p>'; advise(); };
-$('card').onclick = e => { const b = e.target.closest('[data-sc],[data-rep]'); if (!b) return; const rec = b.dataset.rep ? b.dataset.rep === 'last' ? lastTape() : CLAUDES : null; if (b.dataset.rep && !rec) return; $('card').hidden = true; if (!over) saveTape();
-  if (sim.ai[1] && sim.ai[1].learns && !over && sim.t && !show) { const B = sim.ai[1]; war = {...war, skill:B.skill, habit:B.habit, seen:B.seen}; keep(); }   // lessons from an abandoned battle still count
-  begin(rec ? rec.scenario : b.dataset.sc, rec); $('log').innerHTML = '';
+$('tomenu').onclick = () => showMenu();
+$('tosetup').onclick = () => { $('card').hidden = true; advise(); $('setupcard').hidden = false; };
+$('setupback').onclick = () => { $('setupcard').hidden = true; $('card').hidden = false; };
+let matchSc = 'even';   // the single-battle match setting (even / hard), chosen on the setup card
+$('setmatch').onclick = e => { const b = e.target.closest('[data-mt]'); if (!b) return; matchSc = b.dataset.mt; for (const x of $('setmatch').children) x.setAttribute('aria-pressed', x === b); };
+$('startbattle').onclick = () => startBattle(matchSc, null);
+// start (or replay) a battle: tear down the menu, carry any lesson from an abandoned battle, then begin
+function startBattle(sc, rec) {
+  $('card').hidden = true; $('setupcard').hidden = true; if (!over) saveTape();
+  if (sim && sim.ai[1] && sim.ai[1].learns && !over && sim.t && !show) { const B = sim.ai[1]; war = {...war, skill:B.skill, habit:B.habit, seen:B.seen}; keep(); }   // lessons from an abandoned battle still count
+  begin(sc, rec); $('log').innerHTML = '';
   if (sim.solo) say('The system is yours. No enemy - try orbits and slingshots.', 'sig');
   else say('Enemy fleet sighted. That light is '+mmss((seen.find(p => p.g.side) || seen[0]).age)+' old.', 'foe');
-  setRate(60); };
+  setRate(60);
+}
+$('card').onclick = e => { const b = e.target.closest('[data-sc],[data-rep]'); if (!b) return; const rec = b.dataset.rep ? b.dataset.rep === 'last' ? lastTape() : CLAUDES : null; if (b.dataset.rep && !rec) return; startBattle(rec ? rec.scenario : b.dataset.sc, rec); };
 addEventListener('keydown', e => {
-  if (e.ctrlKey || e.metaKey || e.altKey || !$('card').hidden || !$('helpcard').hidden) return;
+  if (e.ctrlKey || e.metaKey || e.altKey || !$('card').hidden || !$('helpcard').hidden || !$('setupcard').hidden) return;
   if (e.key === ' ') { e.preventDefault(); setRate(rate ? 0 : pre); }
   else if (e.key === 'Enter' && !['BUTTON','SELECT'].includes(e.target.tagName)) command(); else if (e.key === 'Escape') { if (pop) closePop(); else if (!show) choose([]); }
   else if (/^[1-9]$/.test(e.key)) pickGroup(myIds()[+e.key-1], e.shiftKey); else if (e.key === 'a') pickGroup('all');
@@ -2400,6 +2507,8 @@ function frame(rt) {
   if (rt-uiAt > 250) {
     uiAt = rt; etaT = contact(); ui();
     const lv = sim.ai[1] ? LEVEL(sim.ai[1].skill) : 0; if (sim.ai[1] && sim.ai[1].learns && lv > told && !show) { told = lv; say(['','The enemy has stopped charging straight in.','The enemy is massing and feinting now.','The enemy has your measure. Break your habits.'][lv], 'sig'); } $('clock').textContent = hms(view.t);
+    const dl = !over && sim.disengageLeft ? sim.disengageLeft() : null;   // the break-off countdown, shown by the clock while the enemy is out of reach (Step 0.5)
+    const oc = $('offclk'); if (oc) { oc.hidden = dl == null; if (dl != null) oc.textContent = '\u23f3 breaking off ' + mmss(dl); }
     $('eta').textContent = rate === 0 && !over ? (show && show.cur ? 'Replay: an order is about to go out.' : held ? 'Paused while you plan.' : 'Paused. You can still give orders.') : why || (etaT < 1e5 ? 'Contact in about '+mmss(etaT) : '');
     const res = !over && sim.t ? sim.outcome(0) : null;
     if (res === 'won' && !show && sim.rules > 2) {   // the broken fleet gives up; the battle does not stop - the system is yours
@@ -2421,7 +2530,7 @@ function frame(rt) {
       if (!show) saveTape();
       if (sim.ai[1].learns && !show) { const B = sim.ai[1], was = LEVEL(war.skill); war = {skill:Math.min(1, B.skill+(over === 'won' ? .07 : 0)), habit:B.habit*.7, seen:B.seen*.7, fought:war.fought+1}; keep(); adm = 4;
         const is = LEVEL(war.skill); after = ` <strong>${is > was ? 'Their admiral has gone from '+ADMIRALS[was][0].toLowerCase()+' to '+ADMIRALS[is][0].toLowerCase()+'.' : 'Their admiral is still '+ADMIRALS[is][0].toLowerCase()+(war.skill < 1 ? ', but learning.' : ', and knows your habits.')}</strong>`; }
-      advise(); rate = 0; ui(); $('ctitle').textContent = over === 'won' ? 'The enemy fleet is broken' : over === 'draw' ? 'The fleets break off' : 'Your fleet is broken';
+      advise(); rate = 0; ui(); $('ctitle').textContent = over === 'won' ? 'The enemy fleet is broken' : over === 'draw' ? (sim.R.disengage ? 'The enemy is out of reach' : 'The fleets break off') : 'Your fleet is broken';
       $('cbody').innerHTML = `<p>${show && show.who ? 'That was Claude\'s battle, with' : show ? 'That was your last battle. You had' : 'You have'} ${left(0)} of ${all(0)} ships left. The enemy has ${left(1)} of ${all(1)}, as far as you can see. The battle took ${mmss(sim.t)}.${after}</p>`;
       $('review').hidden = false; $('review').textContent = 'Look at the map'; $('card').classList.add('summary'); $('card').hidden = false;
     }
@@ -2429,7 +2538,7 @@ function frame(rt) {
   requestAnimationFrame(frame);
 }
 const ro = new ResizeObserver(() => { const b = cv.getBoundingClientRect(); W = b.width; H = b.height; dpr = Math.min(2, devicePixelRatio||1); cv.width = W*dpr; cv.height = H*dpr; if (sim && auto) fit(1); });ro.observe(cv);
-$('mine').hidden = !lastTape(); advise(); begin('even'); $('review').hidden = false; $('review').textContent = 'Look at the map'; requestAnimationFrame(frame);
+$('mine').hidden = !lastTape(); advise(); begin('solo'); $('review').hidden = false; $('review').textContent = 'Back to the map'; requestAnimationFrame(frame);   // boot: an idle sandbox sits behind the main menu, so no battle is waiting until the player picks a door
 $('newton').onclick = () => $('newton').setAttribute('aria-pressed', $('newton').getAttribute('aria-pressed') !== 'true');
 new ResizeObserver(([e]) => document.body.style.setProperty('--hh', e.target.offsetHeight+'px')).observe($('hdr'));
 for (const [b,cls] of [['pl','openL'],['pr','openR']]) $(b).onclick = () => $(b).setAttribute('aria-pressed', document.body.classList.toggle(cls));
@@ -2820,6 +2929,10 @@ function enterSystem(id, note) {
   lastBankT = 0;                                     // a fresh in-system session starts at sim time 0; nothing banked yet
 }
 function backToMap() { reconcileFormations(); bankTime(); if (window.game && window.game.leaveSystem) window.game.leaveSystem(); save(); setCampaign(camp); openView(camp.pos); }
+// Leave a live campaign system for the main menu (the bar's Menu button): carry losses/wear into the roster,
+// bank the time, tear the system down and save — so the campaign is preserved and resumable, untouched by any
+// single battle started from the menu. Does not open the star map (the menu card takes over).
+function leaveToMenu() { if (camp) { reconcileFormations(); bankTime(); if (window.game && window.game.leaveSystem) window.game.leaveSystem(); save(); } hide(); }
 // Phase 5 — jump out of the current system to a lane neighbour
 function jumpTo(dest) {
   if (!camp || !(adj.get(camp.pos) || []).includes(dest)) { backToMap(); return; }
@@ -2843,7 +2956,7 @@ addEventListener('beforeunload', autosave); addEventListener('pagehide', autosav
 refreshButtons();
 
 window.StarMap = { show, hide, openOver, draw, setRoute: ids => { route = ids || []; draw(); }, select: id => showInfo(byId.get(id)), MAP, toHome };
-window.Campaign = { create: newCampaign, resume, load: loadSaved, save, export: exportCampaign, enter: enterSystem, get state() { return camp; }, setCampaign };
+window.Campaign = { create: newCampaign, resume, load: loadSaved, save, export: exportCampaign, enter: enterSystem, leaveToMenu, get state() { return camp; }, setCampaign };
 }
 </script>
 </body>
