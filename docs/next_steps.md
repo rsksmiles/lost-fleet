@@ -36,6 +36,7 @@ Every feature must strengthen this loop. If it doesn't, leave it out.
 | Step | What | Depends on |
 |---|---|---|
 | 0 | Safety net: tests, version control, split files | nothing |
+| 0.5 | Reflow: two-door menu, battle setup card, out-of-reach ending | 0 |
 | 1 | Small campaign with a win, a loss and an escape | 0 |
 | 2 | Enemy high command | 1 |
 | 3 | Intelligence reports | 2 |
@@ -65,6 +66,25 @@ Every feature must strengthen this loop. If it doesn't, leave it out.
   - 20 computer battles all finish
 
 **Done when:** one command runs all tests, another builds the game, and it plays exactly as before.
+
+## Step 0.5. Reflow
+
+**Why:** agree the whole-game flow before building the campaign onto it. Full brief and screen
+mock-ups: [`design/game-flow.md`](design/game-flow.md).
+
+- **Two doors.** The main menu leads with Campaign (Resume / New / Browse) and Single battle
+  (Set up a battle), with Practice and replays below; battle setup moves to its own card.
+- **A single battle never touches a campaign.** The bar's Menu button banks, saves and leaves
+  a live campaign system before showing the menu.
+- **Fight to the end.** A new rule set (4) replaces the timer-draw with an "out of reach"
+  ending: the fight ends by disengagement only when every enemy is beyond gunnery range and
+  none is closing, shown by a visible break-off countdown that resets only when the enemy
+  turns back — never on your own chase. Rules 1–3 are untouched, so recordings and the golden
+  tests stay valid.
+
+**Done when:** the menu presents Campaign and Single battle as separate doors, a single battle
+leaves a saved campaign intact, and a battle only ends in a draw when the enemy truly cannot be
+brought to action. (Delivered 2026-12-26 — see `progress.md`.)
 
 ## Step 1. Small campaign
 

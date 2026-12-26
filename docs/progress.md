@@ -36,6 +36,7 @@ system, up to v14 — is recorded in the change-history comment at the top of
 - [Campaign Phase 22: Clearer map lanes and body labels](#campaign-phase-22-clearer-map-lanes-and-body-labels--2026-12-25)
 - [Campaign Phase 23: Step 0 safety net — tests, build and source split](#campaign-phase-23-step-0-safety-net--tests-build-and-source-split--2026-12-25)
 - [Campaign Phase 24: Leaner end-of-battle card + Quick duel](#campaign-phase-24-leaner-end-of-battle-card--quick-duel--2026-12-26)
+- [Step 0.5: Reflow — two-door menu + out-of-reach ending](#step-05-reflow--two-door-menu--out-of-reach-ending--2026-12-26)
 
 ---
 
@@ -840,5 +841,51 @@ Then open `the-lost-fleet.html` from `file://`:
 - On a win, the card shows **Back to the map** + **Main menu** only, on one row.
 - **Main menu** expands to the full menu (scenarios, campaign, replays); **Back to the map** dismisses the card.
 - Loss and draw share the same lean layout (title changes to "Your fleet is broken" / "The fleets break off").
+
+---
+
+## Step 0.5: Reflow — two-door menu + out-of-reach ending — 2026-12-26
+
+Design brief: [`design/game-flow.md`](design/game-flow.md). Agreed before Step 1 so the campaign builds onto a settled flow.
+
+### What was built
+
+**Frontend (vanilla HTML/CSS/JS):**
+- Modified `src/shell-head.html` — the start card is now the **main menu**: two doors (`#doors`), Campaign (`#newcamp`/`#resumecamp`/`#tomap`) and Single battle (`#tosetup`), with a Practice & replays row (`#replays`, now also holding Empty sea and Quick duel). New **setup card** (`#setupcard`) holds the Slow sea toggle, the admiral picker (`#admiral`), the advice, the Even/Outnumbered toggle (`#setmatch`) and Start/Back. Added `#offclk` (the break-off countdown) beside the clock; renamed the bar's New button to **Menu**. New `.summary` CSS hides `#doors`/`#replabel`/`#replays`. Fixed a latent bug: `#sysbar[hidden]{display:none}` (the `#sysbar` id rule had been beating the bare `[hidden]` attribute). Changelog bumped to v31.
+- Modified `src/interface.js` — extracted `startBattle()`; added `showMenu()`, the setup-card wiring (`#tosetup`/`#setupback`/`#startbattle`/`#setmatch`, `matchSc`); the bar's Menu button (`#again`) now calls `window.Campaign.leaveToMenu()` when a campaign system is live, then shows the menu; the end-card title says "The enemy is out of reach" under a disengage rule set; the clock row shows `sim.disengageLeft()`; boot starts an idle `solo` sandbox; the slow-sea default rule is now 4; keyboard input is also ignored while the setup card is up.
+- Modified `src/campaign.js` — new `leaveToMenu()` (reconcile losses/wear, bank time, leave the system, save, hide the map) exposed on `window.Campaign`, so the Menu button preserves a campaign.
+
+**Simulation:**
+- Modified `src/sim.js` — new **rule set 4** (`RULES[4] = {...RULES[3], disengage:true, offclock:1800}`). `trackReach()` (run each step only when `R.disengage`) maintains `offSince`; `disengageLeft()` reports the seconds left; `outcome()` ends in a draw once the break-off clock expires instead of using the timer-based `spent()`. Rules 1–3 are untouched.
+- Modified `src/config.js` — added `CLOSE_EPS` (the enemy-velocity-toward-you threshold that counts as "closing").
+
+**Build:**
+- `the-lost-fleet.html` — rebuilt from `src/` by `node build.js`.
+
+### Decisions made
+
+- **Two doors, a separate setup card** (user's choice): Campaign and Single battle are the player's two real choices, so the menu leads with them; the sea/admiral/match settings move to their own card with one explicit Start, instead of the old "pick a match button = start" shortcut.
+- **A single battle just starts** (user's choice): no warning when a campaign is saved — the save lives in `localStorage` untouched, so Resume brings it back. The Menu button banks + saves + leaves a live campaign system first, which is what actually protects the campaign.
+- **Out-of-reach ending in a new rule set** so rules 1–3 replay bit-for-bit and the golden tests stay valid. The disengage test uses the longest weapon's reach (`MISSILE`, ~60 ls) and whether an enemy's own velocity carries it toward your fleet.
+- **The break-off clock resets only on the enemy's move** (user's choice): an enemy re-entering gunnery range or turning/burning back toward you resets it; your own pursuit never does, so a stern-chase you cannot win ends.
+- **Idle boot sandbox** so no battle "waits" behind the menu; a `solo` scene gives the map something to draw.
+
+### Known issues / TODOs
+
+- The out-of-reach test reads true positions/velocities (like the existing draw), a documented truth-leak (`spec.md` §13); moving it onto the flagship's delayed picture is deferred.
+- `offclock` (1,800 s) is a first guess — tune once the campaign battles exist.
+- The **Escape** ending, the in-system threat strip and the star-map tweaks in `game-flow.md` are Step 1+.
+- Open sea (rule 2) keeps its old timer-draw; only the slow sea gained the out-of-reach ending.
+
+### How to test
+
+```bash
+node build.js && node test/run.js      # 12/12 pass (rules 1–3 unchanged; soak still finishes)
+```
+Then open `the-lost-fleet.html` from `file://`:
+- Main menu shows **Campaign** and **Single battle** as two doors; **Set up a battle** opens the setup card (sea, admiral, Even/Outnumbered, Start).
+- Start a slow-sea battle → it runs as rule 4 (`window.game.sim.rules === 4`).
+- Let two fleets drift apart with no orders: a **⏳ breaking off** countdown appears by the clock; turn back toward them and it resets; let it reach zero and the battle ends **"The enemy is out of reach"**.
+- New campaign → Enter system → press **Menu**: the campaign is saved (Resume still offered) and the in-system bar is gone; starting a single battle leaves the save untouched.
 
 ---
